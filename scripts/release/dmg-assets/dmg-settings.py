@@ -11,7 +11,9 @@ format = "UDZO"
 size = None
 files = [app]
 symlinks = {"Applications": "/Applications"}
-hide_extensions = [app_name]
+# SetFile -a E would attach com.apple.FinderInfo to the signed application.
+# Finder already knows how to display app bundles.
+hide_extensions = []
 badge_icon = app
 
 background = background_path

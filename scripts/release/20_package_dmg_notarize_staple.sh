@@ -78,6 +78,17 @@ dmg_path="$UPDATES_DIR/$APP_NAME-$RELEASE_BUILD_VERSION.dmg"
 
 hdiutil verify "$dmg_path"
 
+# Packaging must preserve the exported signature and resource metadata.
+# Use a private, read-only mount so this check cannot install or launch the app.
+(
+  mount_dir="$(mktemp -d "${TMPDIR:-/tmp}/afino-verify.XXXXXX")"
+  trap 'rmdir "$mount_dir" 2>/dev/null || true' EXIT
+  hdiutil attach -nobrowse -readonly -mountpoint "$mount_dir" "$dmg_path" >/dev/null
+  trap 'hdiutil detach "$mount_dir" >/dev/null && rmdir "$mount_dir"' EXIT
+  codesign --verify --deep --strict --verbose=1 "$mount_dir/$APP_NAME.app"
+  cmp "$app_path/Contents/MacOS/$APP_NAME" "$mount_dir/$APP_NAME.app/Contents/MacOS/$APP_NAME"
+)
+
 codesign --force --sign "$DEVELOPER_ID_APPLICATION" --timestamp "$dmg_path"
 
 xcrun notarytool submit "$dmg_path" --keychain-profile "$NOTARY_PROFILE" --wait
