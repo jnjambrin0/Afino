@@ -1,18 +1,29 @@
-<?xml version="1.0" standalone="yes"?><!-- sparkle-sign-warning:
+<?xml version="1.0" standalone="yes"?>
+<!-- sparkle-sign-warning:
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
---><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+-->
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
     <channel>
         <title>Afino</title>
+        <item>
+            <title>1.1.0</title>
+            <pubDate>Mon, 14 Dec 2026 18:46:56 +0100</pubDate>
+            <sparkle:version>10</sparkle:version>
+            <sparkle:shortVersionString>1.1.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://jnjambrin0.github.io/Afino/updates/stable/Afino-10.dmg" length="6535906" type="application/octet-stream" sparkle:edSignature="8cHRLCP+9VxDcKLdZNoaIxneiuSaBhmlW2wXB5s5gDFxQF7yr1CfRRzx9gbzQMEkpBEJstgPnD0KsqMjmAeECg=="/>
+        </item>
         <item>
             <title>1.0.2</title>
             <pubDate>Sun, 22 Nov 2026 21:24:28 +0100</pubDate>
             <sparkle:version>9</sparkle:version>
             <sparkle:shortVersionString>1.0.2</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://jnjambrin0.github.io/Afino/updates/stable/Afino-9.dmg" length="6122501" type="application/octet-stream" sparkle:edSignature="yYaOzXGBMRW3EobTKcpr+4K0YmaDAbEcs6bcG/Zd5vThkFcWB7o4K8E/haYaWWsHtatLXqybnu5iVqqGAAUlDQ=="></enclosure>
+            <enclosure url="https://jnjambrin0.github.io/Afino/updates/stable/Afino-9.dmg" length="6122501" type="application/octet-stream" sparkle:edSignature="yYaOzXGBMRW3EobTKcpr+4K0YmaDAbEcs6bcG/Zd5vThkFcWB7o4K8E/haYaWWsHtatLXqybnu5iVqqGAAUlDQ=="/>
         </item>
     </channel>
-</rss><!-- sparkle-signatures:
-edSignature: Mg4dUhvX5XdcKKJfY5jc9UMgzAOQa+1o4elF2ySsfc0VPTGSZUmtAUOWaegsHJHMx67oxtilhTrpJdR0nJn7Bg==
-length: 1019
+</rss>
+<!-- sparkle-signatures:
+edSignature: Vttw4erIfWvzeMneMy9xMgzOUZMKMngzhkRwSk3gX2J0BmO/HkcjeOL1qVYllTe2BevRwgJ8e1UibL0MXbHoAA==
+length: 1595
 -->
