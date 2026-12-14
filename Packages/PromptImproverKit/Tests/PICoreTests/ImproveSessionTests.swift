@@ -153,6 +153,18 @@ struct ImproveSessionTests {
     }
 
     @Test
+    func oldRequestCannotRejectNewKey() async throws {
+        let f = try SessionFixture()
+        f.session.setDraft("draft")
+        f.session.submit()
+        #expect(await f.vault.save("sk-ant-example-5678", for: .anthropic) == .valid)
+        f.provider.finish(run: 0, throwing: EngineFailure(.invalidKey(.anthropic), provider: .anthropic))
+        await f.settle()
+        #expect(f.session.hasUsableKey)
+        #expect(f.vault.state(for: .anthropic) == .valid(masked: APIKey("sk-ant-example-5678").masked))
+    }
+
+    @Test
     func aRejectedKeyIsMarkedInTheVault() async throws {
         let fixture = try SessionFixture()
         fixture.session.setDraft("draft")
@@ -161,6 +173,134 @@ struct ImproveSessionTests {
         await fixture.settle()
         #expect(fixture.vault.state(for: .anthropic) == .invalid(masked: APIKey("sk-ant-test-key-1234").masked))
         #expect(!fixture.session.hasUsableKey)
+    }
+
+    @Test
+    func questionsCanBeSkippedWithoutSendingOrCopyingInternalData() async throws {
+        let f = try SessionFixture()
+        #expect(!f.settings.clarificationsEnabled)
+        f.settings.clarificationsEnabled = true
+        f.session.setDraft("email")
+        f.session.submit()
+        let json = #"{"prompt":"Write to [name]","questions":["Who?","When?"]}"#
+        f.provider.send(.textDelta(json), .finished(.complete, usage: nil), toRun: 0)
+        await f.settle()
+        #expect(f.session.state.displayedText.isEmpty)
+        #expect(f.clipboard.writes.isEmpty)
+        f.session.resolveQuestions([])
+        #expect(f.clipboard.writes == ["Write to [name]"])
+        #expect(f.provider.requests.count == 1)
+    }
+
+    @Test
+    func partialAnswersGenerateOneRevision() async throws {
+        let f = try SessionFixture()
+        f.settings.clarificationsEnabled = true
+        f.session.setDraft("email")
+        f.session.submit()
+        f.provider.send(.textDelta(#"{"prompt":"Write to [name]","questions":["Who?","When?"]}"#), .finished(.complete, usage: TokenUsage(inputTokens: 1000, outputTokens: 600)), toRun: 0)
+        await f.settle()
+        f.session.resolveQuestions(["Ada", ""])
+        #expect(f.provider.requests.count == 2)
+        f.provider.send(.textDelta("Write to Ada"), .finished(.complete, usage: TokenUsage(inputTokens: 1000, outputTokens: 100)), toRun: 1)
+        await f.settle()
+        #expect(f.clipboard.writes == ["Write to Ada"])
+        #expect(f.session.state.versions.count == 1)
+        #expect(f.session.currentCharges.count == 2)
+        #expect(abs(f.session.currentCharges.compactMap(\.amount).reduce(0, +) - 0.011) < 1e-8)
+        f.session.refine("Shorter")
+        f.provider.send(.textDelta("Ada"), .finished(.complete, usage: TokenUsage(inputTokens: 1000, outputTokens: 200)), toRun: 2)
+        await f.settle()
+        #expect(f.session.currentCharges.first?.amount == 0.004)
+        #expect(abs((f.settings.usage.days.first?.amount ?? 0) - 0.015) < 1e-8)
+    }
+
+    @Test func malformedQuestionsCannotLeakOrTriggerASecondRequest() async throws {
+        let f = try SessionFixture()
+        f.settings.clarificationsEnabled = true
+        f.session.setDraft("email")
+        f.session.submit()
+        f.provider.send(.textDelta("{\"prompt\":"), .finished(.complete, usage: nil), toRun: 0)
+        await f.settle()
+        #expect(f.clipboard.writes.isEmpty)
+        #expect(f.session.state.displayedText.isEmpty)
+        #expect(f.session.questions.isEmpty)
+        #expect(!f.session.state.isRunning)
+        #expect(f.provider.requests.count == 1)
+    }
+
+    @Test
+    func duplicateTerminalCannotDoubleCharge() async throws {
+        let f = try SessionFixture()
+        f.session.setDraft("draft")
+        f.session.submit()
+        let end = EngineEvent.finished(.complete, usage: TokenUsage(inputTokens: 1000, outputTokens: 100))
+        f.provider.send(.textDelta("Done"), end, end, toRun: 0)
+        await f.settle()
+        #expect(f.session.currentCharges.count == 1)
+    }
+
+    @Test
+    func reopenedClarificationCanRegenerateWithoutStoringQuestions() async throws {
+        let f = try SessionFixture()
+        f.settings.clarificationsEnabled = true
+        f.session.setDraft("email")
+        f.session.submit()
+        f.provider.send(.textDelta(#"{"prompt":"Draft","questions":["Who?"]}"#), .finished(.complete, usage: nil), toRun: 0)
+        await f.settle()
+        f.session.resolveQuestions(["Ada"])
+        f.provider.send(.textDelta("Write to Ada"), .finished(.complete, usage: nil), toRun: 1)
+        await f.settle()
+        let saved = try #require(await f.history.all().first)
+        f.session.newPrompt()
+        f.session.open(saved)
+        f.session.regenerate()
+        let turns = String(describing: f.provider.requests.last?.turns)
+        #expect(turns.contains("Ada"))
+        #expect(!turns.contains("Who?"))
+    }
+
+    @Test
+    func lostSourceStaysOutOfClipboardAndHistoryUntilRetry() async throws {
+        let f = try SessionFixture()
+        let session = f.session
+        let draft = "Explain\n```swift\nlet x = 1\n```"
+        session.setDraft(draft)
+        session.submit()
+        f.provider.send(.textDelta("Explain this."), .finished(.complete, usage: nil), toRun: 0)
+        await f.settle()
+        #expect(session.state.phase == .failed(.changedSource))
+        #expect(f.clipboard.writes.isEmpty)
+        #expect(await f.history.all().isEmpty)
+
+        session.retry()
+        f.provider.send(.textDelta(draft), .finished(.complete, usage: nil), toRun: 1)
+        await f.settle()
+        #expect(session.state.phase == .result)
+        #expect(f.clipboard.writes == [draft])
+        #expect(await f.history.all().count == 1)
+
+        session.refine("Remove the example")
+        f.provider.send(.textDelta("Explain this concept."), .finished(.complete, usage: nil), toRun: 2)
+        await f.settle()
+        #expect(session.state.phase == .result)
+        #expect(f.clipboard.writes.last == "Explain this concept.")
+    }
+
+    @Test
+    func backgroundCompletionProtectsNewerCopy() async throws {
+        let fixture = try SessionFixture()
+        let session = fixture.session
+        session.setDraft("draft")
+        session.submit()
+        session.panelDidClose()
+        fixture.clipboard.changeCount += 1
+        fixture.provider.send(.textDelta("Done"), .finished(.complete, usage: nil), toRun: 0)
+        await fixture.settle()
+        #expect(fixture.clipboard.writes.isEmpty)
+        #expect(!session.state.isCopied)
+        session.copyShown()
+        #expect(fixture.clipboard.writes == ["Done"])
     }
 
     @Test
@@ -204,6 +344,8 @@ struct ImproveSessionTests {
         let rewrite = fixture.provider.requests[1]
         #expect(rewrite.systemBlocks[1].contains("Gemini (Google)"))
         #expect(rewrite.turns.count == 1)
+        guard case .user(let input) = rewrite.turns.first else { Issue.record("Missing draft"); return }
+        #expect(input.contains("For Claude"))
     }
 
     @Test
@@ -217,6 +359,29 @@ struct ImproveSessionTests {
         #expect(blocks.count == 3)
         #expect(blocks[2].contains("Prefer XML tags."))
         #expect(blocks[2].contains("Write the prompt in English"))
+    }
+
+    @Test
+    func usageSurvivesHistoryOffAndNeverChargesForNavigation() async throws {
+        let f = try SessionFixture(historyEnabled: false)
+        let session = f.session
+        session.setDraft("email")
+        session.submit()
+        f.provider.send(.textDelta("Improved"), .finished(.complete, usage: TokenUsage(inputTokens: 1000, outputTokens: 600)), toRun: 0)
+        await f.settle()
+        session.copyShown()
+        #expect(f.settings.usage.days.count == 1)
+        #expect(f.settings.usage.days.first?.amount == 0.008)
+        #expect(f.settings.usage.days.first?.calls == 1)
+        #expect(session.currentCharges.first?.amount == 0.008)
+        f.settings.usage.clear()
+        #expect(session.currentCharges.isEmpty)
+        #expect(session.state.displayedText == "Improved")
+        f.settings.usage.enabled = false
+        session.refine("Shorter")
+        f.provider.send(.textDelta("Short"), .finished(.complete, usage: nil), toRun: 1)
+        await f.settle()
+        #expect(f.settings.usage.days.isEmpty)
     }
 
     @Test
@@ -253,9 +418,25 @@ struct ImproveSessionTests {
         #expect(session.recallDraft(older: false))
         #expect(session.state.draft.isEmpty)
 
+        fixture.settings.historyEnabled = false
+        #expect(!session.recallDraft(older: true))
         // Once the user types, the arrows belong to the text again.
         session.setDraft("typing")
         #expect(!session.recallDraft(older: true))
+    }
+
+    @Test
+    func reopeningUnlinkedLegacyVersionsDoesNotRestoreDiscardedInstructions() throws {
+        let f = try SessionFixture()
+        f.session.open(HistoryEntry(draft: "draft", targetID: "gpt",
+                                    versions: [.init(text: "First"), .init(text: "Second", instruction: "EDIT EVERYTHING"),
+                                               .init(text: "Review only", instruction: "review")],
+                                    provider: "openai", model: "gpt-6.2-sol"))
+        f.session.refine("More detail")
+        let turns = f.provider.requests[0].turns
+        #expect(turns.contains(.assistant("Review only")))
+        #expect(!turns.contains(.assistant("Second")))
+        #expect(!String(describing: turns).contains("EDIT EVERYTHING"))
     }
 
     @Test
@@ -304,7 +485,7 @@ extension ImproveSessionTests {
         session.open(entry)
         #expect(session.state.targetID == "gemini")
         session.selectVersion(0)
-        session.setTarget("claude")
+        #expect(session.state.targetID == "claude")
         session.refine("shorter")
         let request = try #require(fixture.provider.requests.last)
         #expect(request.systemBlocks[1].contains("Claude (Anthropic)"))

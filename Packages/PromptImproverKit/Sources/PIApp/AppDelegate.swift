@@ -105,6 +105,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         services.updates.start()
+        if services.updates.suppression == nil {
+            Task { @MainActor in
+                while !Task.isCancelled {
+                    if services.updates.automaticallyChecksForUpdates {
+                        await services.catalog.refresh()
+                    }
+                    do { try await Task.sleep(for: .seconds(86_400)) } catch { break }
+                }
+            }
+        }
 
         let elapsed = NSRunningApplication.current.launchDate.map { Date().timeIntervalSince($0) * 1000 } ?? -1
         log.notice("Launch: ready \(elapsed, format: .fixed(precision: 0), privacy: .public) ms after the process started")

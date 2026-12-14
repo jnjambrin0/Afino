@@ -12,6 +12,8 @@ nonisolated enum PanelMenuAction: Hashable, Sendable {
     case engine(ProviderID, EnginePreset)
     /// Opens Settings at the custom instructions.
     case customInstructions
+    case cost
+    case compare
     case copyDetails
     case target(String)
 }
@@ -37,6 +39,7 @@ struct PanelActionsMenuContext {
     var preset: EnginePreset = .default
     /// After a failure: "Copy details" is offered.
     var hasFailure = false
+    var hasReviewableFailure = false
 }
 
 /// Builds the rows of the two floating cards. Rows that do not apply are left out, not greyed:
@@ -81,6 +84,7 @@ enum PanelMenus {
         case .result:
             add("copy", PanelStrings.copy, symbol: "doc.on.doc", command: .copy)
             add("copyAndClose", PanelStrings.copyAndClose, symbol: "checkmark.circle", command: .copyAndClose)
+            add("cost", PanelStrings.viewCost, symbol: "chart.bar", action: .cost)
             add("regenerate", PanelStrings.regenerate, symbol: "arrow.clockwise", command: .regenerate)
         case .failed, .stopped:
             add("retry", PanelStrings.tryAgain, symbol: "arrow.clockwise", command: .retry)
@@ -90,6 +94,9 @@ enum PanelMenus {
             }
         case .compose, .setup, .history:
             break
+        }
+        if screen == .result || (screen == .failed && context.hasReviewableFailure) {
+            add("compare", PanelStrings.compareChanges, symbol: "rectangle.split.2x1", action: .compare)
         }
         nextSection()
 
@@ -119,7 +126,7 @@ enum PanelMenus {
         // Engine: one group per provider with a usable key; the way out of a rate limit.
         for provider in context.usableProviders {
             entries.append(PanelMenuEntry(
-                item: .header(id: "engine.\(provider.rawValue)", title: PanelStrings.menuEngine(provider.displayName), section: section),
+                item: .header(id: "engine.\(provider.rawValue)", title: PanelStrings.menuEngine(provider.displayName), section: section, brand: provider.brandMark),
                 action: nil))
             for (preset, key) in engineChoices {
                 add(

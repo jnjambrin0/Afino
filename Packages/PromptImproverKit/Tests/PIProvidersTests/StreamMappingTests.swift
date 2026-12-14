@@ -156,6 +156,92 @@ struct AnthropicStreamTests {
 struct OpenAIStreamTests {
     private let headers = ["x-request-id": "req_openai_stream"]
 
+    private func messages(_ rows: String...) async -> StreamOutcome {
+        let server = StubServer()
+        let stream = rows.map { "data: \($0)\n\n" }.joined()
+        server.enqueueStream(Data(stream.utf8), headers: headers)
+        return await collect(makeOpenAI(server).stream(sampleRequest(model: "gpt-6-luna"), key: testOpenAIKey))
+    }
+
+    @Test func onlyTheFinalAnswerStreamsEvenWithInterleavedCommentary() async {
+        let outcome = await messages(
+            #"{"type":"response.output_item.added","output_index":1,"item":{"id":"a","type":"message","phase":"commentary"}}"#,
+            #"{"type":"response.output_text.delta","item_id":"a","output_index":1,"delta":"I will edit this."}"#,
+            #"{"type":"response.output_item.added","output_index":2,"item":{"id":"b","type":"message","phase":"final_answer"}}"#,
+            #"{"type":"response.output_text.delta","item_id":"b","output_index":2,"delta":"{\"prompt\":\"Keep\""}"#,
+            #"{"type":"response.output_text.delta","item_id":"a","output_index":1,"delta":"Working…"}"#,
+            #"{"type":"response.output_text.delta","item_id":"b","output_index":2,"delta":",\"questions\":[]}"}"#,
+            #"{"type":"response.completed","response":{"usage":{"input_tokens":20,"output_tokens":30},"output":[{"type":"reasoning"},{"type":"message","id":"a","phase":"commentary"},{"type":"message","id":"b","phase":"final_answer"}]}}"#
+        )
+        #expect(outcome.failure == nil)
+        #expect(outcome.text == #"{"prompt":"Keep","questions":[]}"#)
+        #expect(outcome.events.last == .finished(.complete, usage: TokenUsage(inputTokens: 20, outputTokens: 30)))
+    }
+
+    @Test(arguments: [
+        #"{"type":"response.output_text.delta","item_id":"b","delta":"Second"}"#,
+        #"{"type":"response.output_text.delta","output_index":1,"delta":"Second"}"#,
+    ])
+    func ambiguousAnswersCannotBeJoined(_ second: String) async {
+        let outcome = await messages(
+            #"{"type":"response.output_text.delta","item_id":"a","output_index":0,"delta":"First"}"#,
+            second,
+            #"{"type":"response.completed","response":{}}"#
+        )
+        #expect(outcome.text == "First")
+        #expect(outcome.finish == nil)
+        #expect(outcome.failure?.error == .malformedResponse)
+        #expect(outcome.failure?.requestID == "req_openai_stream")
+    }
+
+    @Test func deltasWithPartialMetadataCannotEraseTheAnswerIdentity() async {
+        let outcome = await messages(
+            #"{"type":"response.output_text.delta","item_id":"a","output_index":1,"delta":"First"}"#,
+            #"{"type":"response.output_text.delta","output_index":1,"delta":" part"}"#,
+            #"{"type":"response.output_text.delta","item_id":"b","delta":"Second"}"#,
+            #"{"type":"response.completed","response":{}}"#
+        )
+        #expect(outcome.text == "First part")
+        #expect(outcome.failure?.error == .malformedResponse)
+    }
+
+    @Test func phaseOnlyMessagesDoNotLeakCommentary() async {
+        let outcome = await messages(
+            #"{"type":"response.output_item.added","item":{"type":"message","phase":"commentary"}}"#,
+            #"{"type":"response.output_text.delta","delta":"Working…"}"#,
+            #"{"type":"response.output_item.added","item":{"type":"message","phase":"final_answer"}}"#,
+            #"{"type":"response.output_text.delta","delta":"Prompt"}"#,
+            #"{"type":"response.completed","response":{}}"#
+        )
+        #expect(outcome.text == "Prompt")
+        #expect(outcome.finish == .complete)
+    }
+
+    @Test func twoDistinctUnidentifiedFinalMessagesCannotBeJoined() async {
+        let outcome = await messages(
+            #"{"type":"response.output_item.added","item":{"type":"message","phase":"final_answer"}}"#,
+            #"{"type":"response.output_text.delta","delta":"First"}"#,
+            #"{"type":"response.output_item.added","item":{"type":"message","phase":"final_answer"}}"#,
+            #"{"type":"response.output_text.delta","delta":"Second"}"#,
+            #"{"type":"response.completed","response":{}}"#
+        )
+        #expect(outcome.text == "First")
+        #expect(outcome.failure?.error == .malformedResponse)
+    }
+
+    @Test(arguments: [
+        #"[{"type":"message","id":"a","phase":"commentary","content":[{"type":"output_text","text":"First"}]}]"#,
+        #"[{"type":"message","id":"a","content":[{"type":"output_text","text":"First"}]},{"type":"message","id":"b","content":[{"type":"output_text","text":"Second"}]}]"#,
+    ])
+    func ambiguousOrIntermediateOutputReportedOnlyAtCompletionIsRejected(_ output: String) async {
+        let outcome = await messages(
+            #"{"type":"response.output_text.delta","item_id":"a","output_index":0,"delta":"First"}"#,
+            #"{"type":"response.completed","response":{"output":\#(output)}}"#
+        )
+        #expect(outcome.finish == nil)
+        #expect(outcome.failure?.error == .malformedResponse)
+    }
+
     private func run(_ path: String, replay: Replay = Replay(chunkSize: nil, crlf: false)) async throws -> StreamOutcome {
         let server = StubServer()
         server.enqueueStream(replay.prepare(try Fixture.data(path)), chunkSize: replay.chunkSize, headers: headers)
@@ -172,7 +258,7 @@ struct OpenAIStreamTests {
             .textDelta("Write a haiku about rain"),
             .textDelta(" falling on a café in 東京 at dusk 🌧️"),
             .textDelta(". Keep the 5–7–5 syllable pattern."),
-            .finished(.complete, usage: TokenUsage(inputTokens: 812, outputTokens: 57, cacheReadInputTokens: 640, reasoningTokens: 12)),
+            .finished(.complete, usage: TokenUsage(inputTokens: 812, outputTokens: 57, cacheReadInputTokens: 640, cacheCreationInputTokens: 0, reasoningTokens: 12)),
         ])
     }
 

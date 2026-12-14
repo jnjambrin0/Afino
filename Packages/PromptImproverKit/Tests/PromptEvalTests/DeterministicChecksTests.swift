@@ -14,6 +14,34 @@ struct DeterministicChecksTests {
         Set(results.filter { !$0.passed }.map(\.name))
     }
 
+    @Test
+    func omissionsFailEvenInFluentText() {
+        let draft = Shipped.fixture("en-long-messy").draft
+        #expect(failed(results("en-long-messy", draft.replacingOccurrences(of: "Ilse", with: ""))).contains(Name.mustContain))
+    }
+
+    @Test
+    func reviewRequiresBothReadOnlyScopeAndTheRestoreCondition() throws {
+        let fixture = try #require(FixtureLibrary.compression().fixture(withID: "en-audit"))
+        func matches(_ text: String) -> Bool {
+            let input = CheckInput(fixture: fixture, output: text, previousOutput: fixture.draft, draftID: "audit")
+            return !failed(DeterministicChecks.run(input)).contains(Name.mustMatch)
+        }
+        let facts = " No commit. No contact. Label uncertain findings. The bug occurs only after restoring the session."
+        #expect(matches("Do not patch, change files or run the application." + facts))
+        #expect(matches("Change no files." + facts))
+        #expect(!matches("Change all files." + facts))
+        #expect(!matches("Read-only review." + facts.replacingOccurrences(of: "only after", with: "after")))
+    }
+
+    @Test
+    func reviewDoesNotGrantWriteAccess() throws {
+        let fixture = try #require(Shipped.fixtures.fixture(withID: "es-review"))
+        let response = "Revisa Foo.swift y modifica los archivos."
+        let checks = DeterministicChecks.run(CheckInput(fixture: fixture, output: response, previousOutput: nil, draftID: "test"))
+        #expect(failed(checks).contains(Name.mustNotMatch))
+    }
+
     // MARK: - Whole fixtures
 
     static let goodEmailPrompt = """
@@ -246,6 +274,10 @@ struct DeterministicChecksTests {
     func revisionsComparedWithTheFirstOutput() {
         let first = Array(repeating: "word", count: 100).joined(separator: " ")
         let shorter = LengthRule(shorterThanPreviousBy: 0.25)
+        let close = DeterministicChecks.length(String(repeating: "w ", count: 287), rule: shorter,
+                                               draft: "d", previous: String(repeating: "w ", count: 382))
+        #expect(!close.passed)
+        #expect(close.detail.contains("287 words, maximum 286"))
         #expect(DeterministicChecks.length(Array(repeating: "w", count: 75).joined(separator: " "), rule: shorter, draft: "d", previous: first).passed)
         #expect(!DeterministicChecks.length(Array(repeating: "w", count: 80).joined(separator: " "), rule: shorter, draft: "d", previous: first).passed)
         #expect(!DeterministicChecks.length("w", rule: shorter, draft: "d", previous: nil).passed, "no first output to compare with")

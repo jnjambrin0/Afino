@@ -36,7 +36,7 @@ struct ArchitectureLintTests {
     ]
 
     /// Modules below the interface must not know about windows or views.
-    private static let headlessModules = ["PIFoundation", "PIProviders", "PIPrompts", "PromptEval"]
+    private static let headlessModules = ["PIFoundation", "PIProviders", "PIPrompts", "PIEvaluationSupport", "PromptEval"]
 
     private struct Line {
         let file: String
@@ -96,7 +96,8 @@ struct ArchitectureLintTests {
             "PIPrompts": ["PIFoundation"],
             "PIDesign": [],
             "PICore": ["PIFoundation", "PIProviders", "PIPrompts"],
-            "PromptEval": ["PIFoundation", "PIProviders", "PIPrompts"],
+            "PIEvaluationSupport": ["PIProviders"],
+            "PromptEval": ["PIFoundation", "PIProviders", "PIPrompts", "PIEvaluationSupport"],
             "PIApp": ["PIFoundation", "PIProviders", "PIPrompts", "PIDesign", "PICore"],
         ]
         let regex = try NSRegularExpression(pattern: #"^\s*(@testable\s+)?import\s+(PI[A-Za-z]+|PromptEval)\b"#)

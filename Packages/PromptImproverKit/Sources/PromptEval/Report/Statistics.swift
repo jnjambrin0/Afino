@@ -57,6 +57,7 @@ struct ConfigurationStats: Sendable {
     var retries: Int
     var engineCost: Double?
     var judgeCost: Double?
+    var missingCosts: Int
 
     var deterministicPassRate: Double? { Statistics.rate(deterministicPassed, of: runs) }
 
@@ -124,17 +125,24 @@ struct ConfigurationStats: Sendable {
         crossCriteriaAgreement = Statistics.rate(criteriaAgreed, of: criteriaCompared)
         crossOverallWithinOne = Statistics.rate(overallAgreed, of: compared)
 
-        engineCost = Self.sum(records.flatMap(\.turns).compactMap { turn in
-            turn.measurement.usage.flatMap {
-                CostEstimator.actualCost(model: configuration.model, provider: configuration.provider, usage: $0)
+        let costs = measurements.compactMap { measurement in
+            measurement.usage.flatMap {
+                CostEstimator.actualCost(model: measurement.servedModel ?? configuration.model,
+                                         provider: configuration.provider, usage: $0)
             }
-        })
-        judgeCost = Self.sum(records.compactMap(\.judge).flatMap { outcome in
-            [outcome.primary, outcome.crossCheck].compactMap { verdict -> Double? in
-                guard let verdict, let usage = verdict.usage else { return nil }
-                return CostEstimator.actualCost(model: verdict.model, provider: verdict.provider, usage: usage)
+        }
+        let grades = records.compactMap(\.judge).flatMap { outcome in
+            [outcome.primary, outcome.crossCheck].compactMap(\.self)
+        }
+        let judgeCharges = grades.flatMap { grade -> [Double?] in
+            let last = grade.usage.flatMap {
+                CostEstimator.actualCost(model: grade.servedModel ?? grade.model, provider: grade.provider, usage: $0)
             }
-        })
+            return (grade.priorCharges ?? []) + [last]
+        }
+        engineCost = Self.sum(costs)
+        judgeCost = Self.sum(judgeCharges.compactMap(\.self))
+        missingCosts = measurements.count - costs.count + retries + judgeCharges.count(where: { $0 == nil })
     }
 
     private static func sum(_ values: [Double]) -> Double? {

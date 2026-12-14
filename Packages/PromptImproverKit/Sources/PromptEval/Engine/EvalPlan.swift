@@ -55,7 +55,9 @@ struct EvalPlan: Sendable {
         library: FixtureLibrary,
         fixtureIDs: [String]?,
         repetitions: Int?,
-        judge: Bool?
+        judge: Bool?,
+        configurationIDs: Set<String>? = nil,
+        probeCaches: Bool = true
     ) throws(EvalError) -> EvalPlan {
         let fixtures: [Fixture]
         if let fixtureIDs {
@@ -63,13 +65,20 @@ struct EvalPlan: Sendable {
         } else {
             fixtures = mode == .smoke ? library.smoke : library.fixtures
         }
-        let configurations: [EvalConfiguration] = providers.flatMap { provider -> [EvalConfiguration] in
+        var configurations: [EvalConfiguration] = providers.flatMap { provider -> [EvalConfiguration] in
             switch mode {
             case .smoke: [.shipped(.balanced, provider: provider)]
             case .full: EvalConfiguration.shippedPresets(for: provider)
             case .sweep: EvalConfiguration.sweepCandidates(for: provider)
             case .list, .check: []
             }
+        }
+        if let configurationIDs {
+            let missing = configurationIDs.subtracting(configurations.map(\.id))
+            guard !configurationIDs.isEmpty, missing.isEmpty else {
+                throw .usage("Unavailable configurations for this mode and provider: \(missing.sorted().joined(separator: ", "))")
+            }
+            configurations = configurations.filter { configurationIDs.contains($0.id) }
         }
         let repetitions = max(1, repetitions ?? mode.defaultRepetitions)
         let judgeSetup = (judge ?? mode.judgesByDefault) ? JudgeSetup.make(availableProviders: Set(providers)) : nil
@@ -80,7 +89,7 @@ struct EvalPlan: Sendable {
             repetitions: repetitions,
             judge: judgeSetup,
             jobs: interleavedJobs(fixtures: fixtures, configurations: configurations, repetitions: repetitions),
-            cacheProbeFixture: fixtures.min { $0.draft.count < $1.draft.count }
+            cacheProbeFixture: probeCaches ? fixtures.min { $0.draft.count < $1.draft.count } : nil
         )
     }
 
@@ -137,7 +146,8 @@ struct EvalPlan: Sendable {
     /// The first request and, for a refinement, the second.
     static func engineEstimates(fixture: Fixture, configuration: EvalConfiguration, target: TargetPack, composer: PromptComposer) -> [RequestEstimate] {
         let system = composer.systemBlocks(for: target, preferences: fixture.promptPreferences).joined(separator: "\n\n").count
-        let run = composer.startConversation(draft: fixture.draft, target: target).runMessage.count
+        let start = composer.startConversation(draft: fixture.draft, target: target)
+        let run = composer.compose(start, target: target, preferences: fixture.promptPreferences).turns[0].text.count
         let visible = CostEstimator.estimatedOutputTokens(forDraft: fixture.draft)
         let reasoning = CostEstimator.reasoningAllowance(effort: configuration.effort, thinkingDisabled: configuration.thinkingDisabled)
         let first = RequestEstimate(
@@ -146,9 +156,17 @@ struct EvalPlan: Sendable {
             outputTokens: visible + reasoning
         )
         guard let refine = fixture.refine else { return [first] }
-        // The second request adds the first output as input and wraps the revision request in
-        // about 120 characters of tags and instruction.
-        let revisionOverhead = 120 + refine.count
+        if fixture.fixedRevision {
+            let conversation = composer.startConversation(draft: fixture.draft, target: target)
+                .appendingRevision(previousOutput: fixture.draft, instruction: refine)
+            let chars = conversation.turns.reduce(system) { $0 + $1.text.count }
+            return [RequestEstimate(model: configuration.model, inputTokens: CostEstimator.estimatedTokens(characters: chars),
+                                    outputTokens: visible + reasoning)]
+        }
+        // Estimate variable editing instructions on the draft. The actual
+        // request is reserved separately once the first output is available.
+        let revisionOverhead = start.appendingRevision(previousOutput: fixture.draft, instruction: refine)
+            .turns.last?.text.count ?? 0
         let second = RequestEstimate(
             model: configuration.model,
             inputTokens: CostEstimator.estimatedTokens(characters: system + run + revisionOverhead) + visible,
@@ -164,7 +182,7 @@ struct EvalPlan: Sendable {
         let characters = RubricJudge.systemPrompt.count + target.guidance.count + fixture.draft.count + 400
         return RequestEstimate(
             model: model.model,
-            inputTokens: CostEstimator.estimatedTokens(characters: characters) + outputTokens,
+            inputTokens: CostEstimator.estimatedTokens(characters: characters) + outputTokens * (fixture.refine != nil && !fixture.fixedRevision ? 2 : 1),
             outputTokens: 400 + CostEstimator.reasoningAllowance(effort: model.effort, thinkingDisabled: false),
             isJudge: true
         )

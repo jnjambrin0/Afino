@@ -10,6 +10,8 @@ source "$SCRIPT_DIR/common.sh"
 
 load_release_config
 load_release_state
+require_var RELEASE_SOURCE_COMMIT
+assert_release_checkout "$RELEASE_TAG" "$RELEASE_SOURCE_COMMIT"
 
 require_cmd "$XCODEBUILD_BIN"
 

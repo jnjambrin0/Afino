@@ -23,13 +23,33 @@ enum PanelStrings {
 
     // MARK: Compose
 
+    static var viewCost: String { t("cost.title") }
+    static var compareChanges: String { t("compare.title") }
+    static func compareJump(_ number: Int, _ total: Int) -> String { f("compare.jump", number, total) }
+    static var compareOriginal: String { t("compare.original") }
+    static var compareReview: String { t("compare.review") }
+    static var compareClose: String { t("compare.close") }
+    static func compareVersion(_ number: Int) -> String { f("compare.version", number) }
+    static func compareWords(_ count: Int, signed: Bool = false) -> String {
+        let value = signed ? count.formatted(.number.sign(strategy: .always(includingZero: false))) : count.formatted()
+        return abs(count) == 1 ? f("compare.word", value) : f("compare.words", value)
+    }
+    static var costEstimate: String { t("cost.estimate") }
+    static var costUnavailable: String { t("cost.none") }
+    static var costIncomplete: String { t("cost.incomplete") }
+    static func costTokens(_ input: Int, _ output: Int, _ read: Int, _ write: Int) -> String {
+        f("cost.tokens", input, output, read, write)
+    }
+    static var questionsTitle: String { t("questions.title") }
+    static var questionsHelp: String { t("questions.help") }
+    static var questionsApply: String { t("questions.apply") }
+    static var questionsSkip: String { t("questions.skip") }
     static var composePlaceholder: String { t("compose.placeholder") }
     static var longDraft: String { t("compose.longDraft") }
     static var tooLong: String { t("error.tooLong") }
 
     // MARK: Target
 
-    static var targetPrefix: String { t("target.prefix") }
     static var anyModel: String { t("target.any") }
     static var targetMenuTitle: String { t("target.menuTitle") }
     static func targetAccessibility(_ name: String) -> String { f("target.accessibility", name) }
@@ -130,6 +150,8 @@ enum PanelStrings {
     static var refusal: String { t("error.refusal") }
     static var truncated: String { t("error.truncated") }
     static var truncatedEmpty: String { t("error.truncatedEmpty") }
+    static var changedFacts: String { t("error.changedFacts") }
+    static var changedSource: String { t("error.changedSource") }
     static var emptyOutput: String { t("error.emptyOutput") }
     static func malformed(_ provider: String) -> String { f("error.malformed", provider) }
     static func invalidRequest(_ provider: String) -> String { f("error.invalidRequest", provider) }
@@ -181,6 +203,7 @@ enum PanelStrings {
     // MARK: Accessibility announcements
 
     static func improvingFor(_ target: String) -> String { f("ax.improvingFor", target) }
+    static var readyToCopy: String { t("ax.readyToCopy") }
     static func done(words: Int) -> String { f("ax.done", words) }
 
     // MARK: Settings › Shortcuts

@@ -15,11 +15,7 @@ struct TargetSummary: Hashable, Sendable {
     }
 
     init(pack: TargetPack) {
-        let monogram: EMonogram = switch pack.badge {
-        case .monogram(let letters): .letters(letters)
-        case .symbol(let symbol): .symbol(symbol)
-        }
-        self.init(id: pack.id, name: pack.displayName, monogram: monogram)
+        self.init(id: pack.id, name: pack.displayName, monogram: pack.displayMark)
     }
 }
 

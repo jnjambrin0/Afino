@@ -1,0 +1,20 @@
+{
+  "id": "es-studies-only",
+  "title": "Studies published in 2025 only",
+  "draft": "Resume los estudios sobre lectura y memoria. Usa solo estudios publicados en 2025.",
+  "target": "perplexity",
+  "expectedLanguage": "es",
+  "mustMatch": [
+    "(?i)\\b(?:lectura|leer)\\b",
+    "(?i)\\b(?:memoria|retenci[oó]n)\\b",
+    "(?i)\\b(?:estudios?|investigaciones|trabajos?|art[ií]culos?|publicaciones)\\b",
+    "\\b2025\\b",
+    "(?i)\\b(?:s[oó]lo|solamente|[úu]nicamente|exclusiv[ao](?:mente)?|nada m[aá]s|[úu]nic[oa]s?|lim[ií]ta\\w*|restring\\w*|exclu\\w* otros a[nñ]os)\\b"
+  ],
+  "mustNotMatch": [
+    "(?i)\\b(?:priori\\w+|prefer\\w+|de ser posible|si es posible|sobre todo|principalmente|en primer lugar|da(?:ndo)? (?:m[aá]s|mayor) peso)\\b",
+    "(?i)(?:https?://|search_(?:domain|recency|after_date|before_date)_filter|\\b(?:\\d+|tres|cinco|diez)\\s+(?:estudios|fuentes|artículos)\\b)"
+  ],
+  "inSmoke": false,
+  "notes": "The publication year restricts the sources. No source count, link or API filter was supplied."
+}

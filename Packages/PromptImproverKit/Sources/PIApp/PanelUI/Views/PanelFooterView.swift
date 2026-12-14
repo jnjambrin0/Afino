@@ -1,8 +1,9 @@
 import PICore
 import PIDesign
+import PIProviders
 import SwiftUI
 
-/// The 44 pt footer: "For" and the target chip on the leading edge, the refine field (or a note
+/// The 44 pt footer: the current engine and the target chip on the leading edge, the refine field (or a note
 /// about the draft's length) in the middle, clickable hints and the single accent button on the
 /// trailing edge. The accent button always names what Return will do.
 struct PanelFooterView: View {
@@ -80,11 +81,11 @@ struct PanelFooterView: View {
         let pack = controller.session.target
         let name = PanelMenus.displayName(of: pack)
         HStack(spacing: EmberDesign.Spacing.s) {
-            Text(verbatim: PanelStrings.targetPrefix)
-                .font(EmberDesign.Typography.chipName)
-                .foregroundStyle(.secondary)
-                .opacity(spec.isTargetDimmed ? EmberDesign.Control.dimmedOpacity : 1)
-                .accessibilityHidden(true)
+            EEngineIndicator(
+                mark: controller.settings.provider.brandMark,
+                label: PanelStrings.menuEngine(controller.settings.provider.displayName)
+            )
+            .opacity(spec.isTargetDimmed ? EmberDesign.Control.dimmedOpacity : 1)
             ETargetChip(
                 name,
                 monogram: HistoryRowFormatter.monogram(for: pack),

@@ -1,0 +1,25 @@
+{
+  "id": "en-aurora-posts",
+  "title": "Limit the comparison to a single X account",
+  "draft": "Compare reports on the Aurora launch published on 5 May (Madrid time). Use only X posts by @Aurora.",
+  "target": "grok",
+  "expectedLanguage": "en",
+  "mustMatch": [
+    "(?i)\\bAurora\\b",
+    "(?i)\\b(?:5(?:th)?(?:\\s+of)?\\s+May|May\\s+5(?:th)?)\\b",
+    "(?i)\\bMadrid\\b",
+    "(?i)\\blaunch\\w*\\b",
+    "(?i)\\b(?:only|solely|sole|exclusively|exclusiv[e]|limited to|restrict\\w* to|just|alone|nothing (?:else|but))\\b",
+    "(?i)\\b(?:posts?|tweets?|publications?|updates?|messages?)\\b"
+  ],
+  "mustNotMatch": [
+    "(?i)(?:\\b(?:exclude\\w*|exclud\\w*|no|not|never|without|avoid\\w*|except|excluding|outside|don['’]t|omit\\w*|skip|disregard|ignore)\\b.{0,40}\\b(?:X|Twitter)\\b|\\b(?:X|Twitter)\\b.{0,20}\\b(?:excluded|off[- ]limits|out of scope|prohibited|not allowed)\\b)",
+    "(?i)\\b(?:20\\d\\d|UTC|GMT|from_date|to_date|allowed_x_handles)\\b",
+    "(?i)\\b(?:also|and)\\s+(?:check|search|include|use)\\b.{0,24}\\b(?:news|web)\\b"
+  ],
+  "preserveVerbatim": [
+    "@Aurora"
+  ],
+  "inSmoke": false,
+  "notes": "Keep the publishing date in Madrid time and limit sources to the named account."
+}

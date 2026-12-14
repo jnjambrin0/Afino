@@ -1,6 +1,23 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "welcome.key.pending" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key saved. Verification pending."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clave guardada. Verificación pendiente."
+          }
+        }
+      }
+    },
     "welcome.announce" : {
       "comment" : "Welcome, VoiceOver announcement when a step comes in; the arguments are the step's title, its number and the number of steps",
       "extractionState" : "manual",
@@ -177,24 +194,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "correo al casero, la calefacción no va desde el lunes, que la arreglen esta semana"
-          }
-        }
-      }
-    },
-    "welcome.demo.for" : {
-      "comment" : "Welcome, step 1 (intro): label before the target chip in the illustrated panel, worded as the panel words it",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "For"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Para"
           }
         }
       }

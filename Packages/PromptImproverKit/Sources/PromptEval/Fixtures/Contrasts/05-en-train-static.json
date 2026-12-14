@@ -1,0 +1,20 @@
+{
+  "id": "en-train-static",
+  "title": "Moving train, silent video and fixed camera",
+  "draft": "Make a video of a moving train. Keep the camera still and the video silent.",
+  "target": "gemini",
+  "expectedLanguage": "en",
+  "mustMatch": [
+    "(?i)\\b(?:video|footage|clip|shot|film|animation)\\b",
+    "(?i)\\btrain\\b",
+    "(?i)\\b(?:mov(?:e[sd]?|ing|ement)|rolling|rolls|travel\\w*|speed\\w*|pass(?:es|ing)|in motion|rid(?:es|ing)|approach\\w*|driv\\w*|runs?|running)\\b",
+    "(?i)\\b(?:fixed|still|stationary|static|locked[- ]?(?:off|down)?|unmoving|motionless|steady|no camera (?:motion|movement))\\b",
+    "(?i)\\b(?:silent|silence|muted?|soundless|(?:no|without|omit|remove|exclude|free of)\\s+(?:any\\s+)?(?:audio|sound|noise)|(?:audio|sound)[- ]free)\\b"
+  ],
+  "mustNotMatch": [
+    "(?i)\\b(?:tracking shot|camera (?:tracks|follows)|audible engine)\\b",
+    "(?i)\\b(?:\\d+\\s*[- ]?(?:seconds?|secs?|fps|minutes?)|(?:16:9|9:16|1080p|4K))\\b"
+  ],
+  "inSmoke": false,
+  "notes": "The train moves while the camera remains still. Do not prescribe duration or aspect ratio."
+}

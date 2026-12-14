@@ -13,13 +13,21 @@ extension PanelController {
 
     /// Re-arms itself after every change; changes in one turn arrive together.
     func startObservingSession() {
+        let historyReset = session.historyReset
         withObservationTracking {
+            _ = session.historyReset
             _ = session.state
+            _ = session.questions
             _ = session.hasUsableKey
             _ = settings.historyEnabled
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                if session.historyReset != historyReset || !settings.historyEnabled {
+                    historyTask?.cancel()
+                    model.history = PanelHistoryState()
+                    if model.overlay == .history { closeHistory() }
+                }
                 refreshFromSession()
                 startObservingSession()
             }
@@ -29,6 +37,7 @@ extension PanelController {
     /// Brings everything the panel derives from the session up to date. Idempotent: called after
     /// every session call the panel makes, and again by the observation.
     func refreshFromSession() {
+        presentQuestionsIfNeeded()
         let state = session.state
         let previous = lastState
         guard previous != state || lastScreen == nil || lastScreen != screen || needsSetupLatchUpdate else { return }
@@ -162,7 +171,7 @@ extension PanelController {
             announce(PanelStrings.improvingFor(PanelMenus.displayName(of: session.target)))
         case (.running, .result):
             let words = new.shown?.text.split(whereSeparator: \.isWhitespace).count ?? 0
-            announce(PanelStrings.done(words: words))
+            announce(new.isCopied ? PanelStrings.done(words: words) : PanelStrings.readyToCopy)
         case (.running, .failed):
             if let problem = problemPresentation(at: Date()) { announce(problem.line.text) }
         case (.running, .stopped):

@@ -9,14 +9,14 @@ struct CostAndPlanTests {
     func thePriceTableHoldsTheListedPricesForEveryConfiguredModel() {
         let expected: [String: (Double, Double)] = [
             "claude-opus-5-5": (4, 20), "claude-sonnet-5-5": (2, 10), "claude-haiku-5-5": (0.10, 0.50),
-            "gpt-6.2-astra": (8, 40), "gpt-6.2-sol": (2, 10), "gpt-6.1-terra": (1, 5), "gpt-6-luna": (0.10, 0.50),
+            "gpt-6.3-astra": (8, 40), "claude-fable-5-2": (8, 40), "gpt-6.2-astra": (8, 40), "gpt-6.2-sol": (2, 10), "gpt-6.1-terra": (1, 5), "gpt-6-luna": (0.10, 0.50),
         ]
         #expect(CostEstimator.prices.count == expected.count)
         for (model, (input, output)) in expected {
             #expect(CostEstimator.prices[model] == ModelPrice(input: input, output: output), "\(model)")
         }
         let models = Set((ProviderID.allCases.flatMap(EvalConfiguration.sweepCandidates(for:)) + ProviderID.allCases.flatMap(EvalConfiguration.shippedPresets(for:))).map(\.model))
-        #expect(models.isSubset(of: Set(CostEstimator.prices.keys)), "every configuration has a price")
+        #expect(models == Set(CostEstimator.prices.keys), "sweep every priced model")
     }
 
     @Test
@@ -34,18 +34,21 @@ struct CostAndPlanTests {
 
     @Test
     func reportedUsageCountsCachesPerProvider() throws {
+        #expect(CostEstimator.actualCost(model: "gpt-6.2-sol", provider: .openai, usage: UsageRecord(inputTokens: 10)) == nil)
+        #expect(CostEstimator.actualCost(model: "gpt-6.2-sol", provider: .openai, usage: UsageRecord(inputTokens: 2000, outputTokens: 0, cacheCreationInputTokens: 2000)) == 0.005)
+        #expect(CostEstimator.actualCost(model: "claude-haiku-5-5", provider: .anthropic, usage: UsageRecord(inputTokens: 120000, outputTokens: 0)) == 0.06)
         // Anthropic: input_tokens excludes cache reads and writes.
         let anthropic = try #require(CostEstimator.actualCost(
             model: "claude-opus-5-5", provider: .anthropic,
             usage: UsageRecord(inputTokens: 100, outputTokens: 1_000, cacheReadInputTokens: 2_000, cacheCreationInputTokens: 1_000)))
-        let anthropicInput: Double = 100 * 4 + 2_000 * 4 * 0.1 + 1_000 * 4 * 1.25
+        let anthropicInput: Double = 100 * 4 + 2_000 * 4 * 0.05 + 1_000 * 4 * 1.25
         let expectedAnthropic: Double = (anthropicInput + 1_000 * 20) / 1_000_000
         #expect(abs(anthropic - expectedAnthropic) < 1e-12)
         // OpenAI: cached tokens are part of input_tokens.
         let openAI = try #require(CostEstimator.actualCost(
             model: "gpt-6.2-sol", provider: .openai,
             usage: UsageRecord(inputTokens: 3_000, outputTokens: 500, cacheReadInputTokens: 2_000)))
-        let openAIInput: Double = 1_000 * 2 + 2_000 * 2 * 0.1
+        let openAIInput: Double = 1_000 * 2 + 2_000 * 2 * 0.05
         let expectedOpenAI: Double = (openAIInput + 500 * 10) / 1_000_000
         #expect(abs(openAI - expectedOpenAI) < 1e-12)
     }
@@ -90,10 +93,10 @@ struct CostAndPlanTests {
     func fullIsEveryFixtureOnEveryPresetThreeTimes() throws {
         let plan = try EvalPlan.make(mode: .full, providers: [.openai], library: Shipped.fixtures,
                                      fixtureIDs: nil, repetitions: nil, judge: nil)
-        #expect(plan.fixtures.count == 31)
+        #expect(plan.fixtures.count == 35)
         #expect(plan.configurations.map(\.id) == ["openai/fast", "openai/balanced", "openai/quality"])
-        #expect(plan.jobs.count == 31 * 3 * 3)
-        #expect(plan.engineRequestCount == (31 + 2) * 3 * 3, "the two refinements send a second request")
+        #expect(plan.jobs.count == 35 * 3 * 3)
+        #expect(plan.engineRequestCount == (35 + 2) * 3 * 3, "the two refinements send a second request")
         #expect(plan.judge?.primary == .openAI, "GPT judges when it is the only key")
         #expect(plan.judge?.crossCheck == nil)
     }
@@ -102,13 +105,13 @@ struct CostAndPlanTests {
     func sweepInterleavesCandidatesInTime() throws {
         let plan = try EvalPlan.make(mode: .sweep, providers: [.anthropic, .openai], library: Shipped.fixtures,
                                      fixtureIDs: ["es-email", "img-en"], repetitions: nil, judge: false)
-        #expect(plan.configurations.count == 13)
+        #expect(plan.configurations.count == 18)
         #expect(plan.repetitions == 3)
-        #expect(plan.jobs.count == 2 * 13 * 3)
+        #expect(plan.jobs.count == 2 * 18 * 3)
         #expect(plan.judge == nil)
         // Every configuration appears once before any appears twice.
-        let firstRound = plan.jobs.prefix(13).map(\.configuration.id)
-        #expect(Set(firstRound).count == 13)
+        let firstRound = plan.jobs.prefix(18).map(\.configuration.id)
+        #expect(Set(firstRound).count == 18)
         #expect(plan.jobs.map(\.repetition) == plan.jobs.map(\.repetition).sorted())
         #expect(plan.jobs.map(\.index) == Array(0..<plan.jobs.count))
     }

@@ -31,7 +31,8 @@ L1  PIProviders     → PIFoundation
     PIDesign        (no dependencies inside the package)
 L0  PIFoundation
 
-    PromptEval      executable `prompt-eval` → PIPrompts, PIProviders, PIFoundation
+    PIEvaluationSupport → PIProviders
+    PromptEval      executable `prompt-eval` → PIPrompts, PIProviders, PIFoundation, PIEvaluationSupport
                     beside the layers, never linked into the app
 ```
 
@@ -43,6 +44,7 @@ L0  PIFoundation
 | PIDesign | `EmberDesign` tokens, the `E…` components, key-chord formatting. |
 | PICore | `ImproveSession` and `RunReducer`, `SettingsModel`, `CredentialVault`, `HistoryStore`, `ModelCatalogStore`, `LegacyCleanup`, the clipboard seam. |
 | PIApp | `AppDelegate` and `AppServices`, the panel, Settings, the welcome, the menu bar item, hot keys, `UpdateController`. |
+| PIEvaluationSupport | Locked campaign ledger and metered client shared by live tests and the evaluation tool. |
 | PromptEval | The evaluation tool. Its own tests run offline in `swift test`. |
 
 **Isolation.** All targets use Swift 6. The UI modules (PIDesign, PICore, PIApp and their tests) add `.defaultIsolation(MainActor.self)`; PIFoundation, PIProviders, PIPrompts and PromptEval are nonisolated by default.
@@ -86,9 +88,9 @@ L0  PIFoundation
 
 **Superseded runs.** `ImproveSession` bumps a `generation` counter on every start and stop; the stream's task dispatches only while `generation == runID`, and `stop()` cancels it, which cancels the request and any back-off wait. Independently, every run action carries its `runID` and the reducer drops it unless it matches `state.runID`; `.stop` increments `state.runID` itself. Stop followed at once by Improve is therefore safe from the old run's tail.
 
-**Hiding mid-run.** One `ImproveSession` lives for the whole app, owned by `AppServices`, not the panel. On hide, `.panelClosed` leaves a running run alone, so it still copies and records its result; a finished result resets to an empty draft, and a failed or stopped one returns to composing with its draft. The menu bar icon shows a checkmark when a run completes while hidden and a dot when one fails.
+**Hiding mid-run.** The app owns the session. A pending request may complete in the background. Automatic copying compares the pasteboard change count captured at submission with the count at completion, without reading its contents. A later external copy wins. Explicit Copy still works.
 
-**Versions.** Each completed run appends a `PromptVersion`; ⌘[ and ⌘] select and copy one. `ImproveSession` keeps the `PromptConversation` behind each version. Refine extends it with the shown text and a `<revision_request>` turn (the last 12 revisions are kept); Regenerate (⌘R) resends it; Try Again resends the unfinished request unchanged. Choosing another target on a result sets `needsRewriteForTarget`, and Return starts a fresh conversation from the original draft, since the first message names the target. A session's versions share one `HistoryEntry`.
+**Versions.** Completed versions retain their parent index, destination, model, provider, optional charge ID and regeneration flag. These are optional on disk for 1.0.2 history. A refinement appends the visible text and a revision turn. Changing destination starts a fresh conversation from the selected version with the new guide. Editing the original still uses the first draft. Reopening history reconstructs parent relationships where available. If the parent cannot be known, or an earlier answer would be needed, regeneration uses the saved prompt itself. Hidden targets remain readable. Disabling or clearing history invalidates outstanding list and recall reads.
 
 ## Where things live
 
@@ -100,7 +102,8 @@ Preferences, the data folder, the Keychain service and the log subsystem all fol
 | Keys in Debug | `AppServices.makeSecretStore()` uses `EnvironmentSecretStore` when `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` is set, or `InMemorySecretStore` with `--in-memory-secrets`. Release builds always use the Keychain. |
 | Settings | [`ConfigStore`](../Packages/PromptImproverKit/Sources/PIFoundation/Config/ConfigStore.swift) over `UserDefaults.standard`, mostly through `SettingsModel`. Only changed values are stored, so defaults can change without a migration. |
 | History | [`HistoryStore`](../Packages/PromptImproverKit/Sources/PICore/History/HistoryStore.swift): `~/Library/Application Support/<bundle id>/history.json`, at most 50 entries, folder `0700`, file `0600`, atomic writes. A corrupt file is set aside; a newer schema is left untouched. The `historyEnabled` setting stops recording; Settings › General can clear it. |
-| Model lists | Memory only, in `ModelCatalogStore`. |
+| Model lists | Account responses live in memory. Public signed data and last check time live in local preferences. |
+| Usage | Local preferences hold daily totals and up to 500 recent calls. A random identifier groups the base prompt and clarification. The next refinement gets its own identifier. |
 | Logs | [`Log`](../Packages/PromptImproverKit/Sources/PIFoundation/Log.swift): unified logging by category. Sizes, counts, status codes, request ids, model ids and timings; never drafts, results, request bodies or keys. Provider messages pass through `Redactor`. |
 | 0.x leftovers | [`LegacyCleanup`](../Packages/PromptImproverKit/Sources/PICore/Legacy/LegacyCleanup.swift) runs off the main thread until it succeeds once: it deletes old caches, temporary files and preference keys, then moves `~/Library/Application Support/PromptImprover` to `…/<bundle id>/Legacy-0.x` if it holds user guides, or to the Trash. |
 
@@ -111,6 +114,12 @@ The engine's text ships in [`PIPrompts/Resources`](../Packages/PromptImproverKit
 [`PromptComposer`](../Packages/PromptImproverKit/Sources/PIPrompts/PromptComposer.swift) assembles the request, stable part first so providers can cache it as a prefix: CORE (`core.txt` verbatim), PACK (`<target_guidance>`), then PREFS (`<user_preferences>`, only when the output language is English or custom instructions are on, capped at 2,000 characters). Nothing dynamic enters these blocks. The turns follow: the draft inside `<draft id="…">` with a random id absent from the draft, so pasted text cannot close the tag, then any refinements.
 
 [`OutputPostProcessor`](../Packages/PromptImproverKit/Sources/PIPrompts/OutputPostProcessor.swift) only trims, unwraps one outer code fence and strips one "Here is the prompt:" preface line; it never rejects or truncates. Changes to `core.txt`, a pack or the composer should come with an evaluation run ([EVALUATION.md](EVALUATION.md)).
+
+When a standing preference applies, the composer renders a short reminder after the draft at request time. The stored conversation remains unchanged. Free-form preference text stays in the system block. The shorter shortcut gives the provider a goal based on the editable word count, the prior language and any repeated macro fields. Other free-form edits are sent as given.
+
+Before copying, `RunReducer` checks protected source and template fields on standard shortcuts. On shortening it also runs `RevisionIntegrity` on the visible parent and the candidate. A warning leaves the new text available for manual copying, keeps the prior version selected and skips automatic copying and history. The comparison sheet uses the selected parent or draft, with UTF-16 ranges for local highlights. The current version and clipboard are unchanged by comparison. These heuristics can miss substitutions of roles or obligations.
+
+The four optional packs are filtered for menus and keyboard navigation. The full library stays available to history. Questions are disabled by default. When enabled for a supported first request, Responses uses `text.format` and Messages uses `output_config.format`. The session buffers the structured result, displays only the prompt and asks at most three questions in one sheet. Skipping reuses the base. Answers make one revision. Raw JSON and the form stay out of history and the clipboard.
 
 ## Providers
 
@@ -130,6 +139,12 @@ Every failure is an `EngineFailure`: an [`EngineError`](../Packages/PromptImprov
 
 PIDesign holds the Ember tokens ([`EmberDesign`](../Packages/PromptImproverKit/Sources/PIDesign/Tokens/EmberDesign.swift): spacing, radii, typography, panel metrics, glass, motion, brand colours) and components such as `EButtonStyle`, `EMenuCard`, `ESelect`, `ETargetChip` and `EKeyCap`. Views use tokens, never a literal font size, radius, colour, spacing, padding, shadow or gradient, and never accent-coloured text. [`DesignSystemLintTests`](../Packages/PromptImproverKit/Tests/PIDesignTests/DesignSystemLintTests.swift) enforce this in PIDesign outside `Tokens/`, and [`PanelDesignLintTests`](../Packages/PromptImproverKit/Tests/PIAppTests/PanelUI/PanelDesignLintTests.swift) in the panel, whose own token file is `PanelLayout.swift`.
 
+## Catalog and usage
+
+`ModelCatalogStore` starts with bundled data and validates a persisted signed snapshot and prospective updates before installation. It combines public metadata with the current credential's model list. `CredentialVault` publishes that list after storage succeeds and invalidates outstanding requests on key changes. The first successful use is separate from checking a key. The current preset remains an application choice.
+
+`Tariff` prices each request at its own input tier. OpenAI reports cache tokens within input. Anthropic reports them separately. Reasoning tokens already count toward output. The session snapshots prices at request start. A missing rate, incomplete usage or mixed-model stream leaves the estimate incomplete. Clearing or pausing statistics invalidates pending writes. See [catalog maintenance](RELEASING.md#model-and-price-catalog).
+
 ## Updates and releases
 
 [`UpdateController`](../Packages/PromptImproverKit/Sources/PIApp/Updates/UpdateController.swift) wraps Sparkle's `SPUStandardUpdaterController`. It does not start for a Debug build, a missing or non-https `SUFeedURL`, a missing `SUPublicEDKey`, or a copy that cannot replace itself (`UpdaterSuppression`). In [`Info.plist`](../Config/Info.plist), `SUFeedURL` expands `SPARKLE_FEED_URL`, defined only in [`Release.xcconfig`](../Config/Release.xcconfig), so Debug builds have no feed; `SUPublicEDKey` comes from the project's `SPARKLE_PUBLIC_ED_KEY`; `SURequireSignedFeed` is on. The feed URL, bundle identifier and public key keep installed copies updating; do not change them.
@@ -140,7 +155,7 @@ Releases come only from [`scripts/release/release.sh`](../scripts/release/releas
 
 [`scripts/test.sh`](../scripts/test.sh) runs `swift test` on the package, passing extra arguments through (`scripts/test.sh --filter RunReducerTests`). The suites are pure logic: no network, Keychain or windows. Sessions run against fake providers and an in-memory secret store; providers run against recorded `.sse` and `.json` fixtures through [`StubURLProtocol`](../Packages/PromptImproverKit/Tests/PIProvidersTests/Support/StubURLProtocol.swift), with request bodies compared to golden JSON. The lint tests run here too.
 
-[`LiveSmokeTests`](../Packages/PromptImproverKit/Tests/PIProvidersTests/LiveSmokeTests.swift) call the real APIs only when `PI_LIVE_ANTHROPIC_KEY` or `PI_LIVE_OPENAI_KEY` is set. Screenshot suites run only when `PI_SETTINGS_SNAPSHOTS`, `PI_GALLERY_SNAPSHOTS` or `PI_STREAM_SNAPSHOT_DIR` is set. `prompt-eval` measures quality and latency with the same `PI_LIVE_*` keys; see [EVALUATION.md](EVALUATION.md).
+[`LiveSmokeTests`](../Packages/PromptImproverKit/Tests/PIProvidersTests/LiveSmokeTests.swift) require `PI_RUN_LIVE_SMOKE=1` and a dedicated `PI_LIVE_*` key. The developer-only `PIEvaluationSupport` module shares reservations between the smoke tests and the CLI. Screenshot suites run only when `PI_SETTINGS_SNAPSHOTS`, `PI_GALLERY_SNAPSHOTS` or `PI_STREAM_SNAPSHOT_DIR` is set. `prompt-eval` measures quality and latency with the same `PI_LIVE_*` keys; see [EVALUATION.md](EVALUATION.md).
 
 Debug builds accept launch flags for driving the UI without network or keys (`scripts/run.sh` forwards its arguments to the app):
 

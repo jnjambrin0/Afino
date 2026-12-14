@@ -1,0 +1,23 @@
+{
+  "id": "es-poster-text",
+  "title": "Change only the poster text",
+  "draft": "En el cartel, cambia solo «Sur 07» por «Sur 08». Conserva el fondo.",
+  "target": "gemini",
+  "expectedLanguage": "es",
+  "mustMatch": [
+    "(?i)\\b(?:cambi|sustit|reemplaz|modific|edit|ajust|reempla|actualiz|alter|renuev|pon\\b)",
+    "(?i)\\bfondo\\b",
+    "(?i)\\b(?:s[oó]lo|solamente|[úu]nicamente|exclusiv[ao](?:mente)?|nada m[aá]s|[úu]nic[oa]|lim[ií]ta\\w*)\\b",
+    "(?i)\\b(?:conserv|mant[eé]|manten|respeta|intact|inalterad|sin (?:cambi|modific|toc|alter)|no (?:modifi|cambi|toqu|alter))"
+  ],
+  "mustNotMatch": [
+    "(?i)\\b(?:cambia|edita|modifica|reemplaza|sustituye)\\s+(?:solo\\s+)?el fondo",
+    "(?i)Sur 08[»”\"]?\\s+(?:por|a|con)\\s+[«“\"]?Sur 07"
+  ],
+  "preserveVerbatim": [
+    "Sur 07",
+    "Sur 08"
+  ],
+  "inSmoke": false,
+  "notes": "The new inscription is Sur 08. The background must stay intact."
+}

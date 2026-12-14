@@ -6,7 +6,7 @@
     { "role": "user", "content": [ { "type": "input_text", "text": "Shorter, and in Spanish." } ] }
   ],
   "max_output_tokens": 24000,
-  "model": "gpt-6.2-astra",
+  "model": "gpt-6.3-astra",
   "reasoning": { "effort": "medium" },
   "store": false,
   "stream": true

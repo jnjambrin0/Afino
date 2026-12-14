@@ -39,6 +39,14 @@ Nothing is edited by hand. The pipeline derives both numbers:
 
 They are passed to `xcodebuild` as `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`, overriding the values in the project, which only matter for Debug builds. 1.0.0 was build 7 and 1.0.1 build 8.
 
+## Evaluating a candidate
+
+Check the [release criteria](EVALUATION.md) on the candidate before choosing its tag. A local development signature verifies the build on this Mac. The production export, Sparkle signature, notarization and installed update are separate steps. The scripts validate release artifacts and do not run the paid model evaluation for you.
+
+### Afino 1.1.0
+
+The maintainer approved the full 1.1.0 release with known fidelity failures in the [pre-release evaluation](AFINO-PREPUBLICACION.md). This is an exception for this version only. The evaluation thresholds and its failing verdict remain unchanged.
+
 ## Making a release
 
 1. Make sure `main` is what you want to ship: `scripts/test.sh` and `scripts/build.sh` pass, and the change is described in [CHANGELOG.md](../CHANGELOG.md).
@@ -96,3 +104,13 @@ They are passed to `xcodebuild` as `MARKETING_VERSION` and `CURRENT_PROJECT_VERS
 | `RELEASE_CONFIG_FILE` | Another configuration file. |
 
 The disk image's window, its background (made by [`design/render-dmg-background.swift`](../design/render-dmg-background.swift)) and its icon positions are described in [BRAND.md](BRAND.md#installer-window).
+
+## Model and price catalog
+
+Once a week run `python3 scripts/catalog.py check` locally. The first pass stores readable snapshots in `build/catalog-review/`. Subsequent passes print unified text differences. Failed downloads leave earlier files intact. `python3 scripts/catalog.py sources` lists the URLs offline. Inspect changes to [OpenAI pricing](https://developers.openai.com/api/docs/pricing), [Anthropic pricing](https://platform.claude.com/docs/en/about-claude/pricing), models, capabilities, shutdowns and each pack's guide. Verify unusual changes in the official documentation. The script never updates the app or publishes data.
+
+1. Export `prompt-eval catalog > build/catalog-payload.json`. Edit the reviewed public entries, tariffs and retirement days. Keep source URLs, schema 1 and installed presets intact. Increment the integer revision beyond both the latest public file and bundled revision (YYYYMMDDNN). Set the review day in YYYY-MM-DD. Update guided behavior and presets only through a tested app release.
+2. On the authorized release machine, sign the exact payload bytes with the Ed25519 key matching the installed `SUPublicEDKey`. Save only the Base64 signature to a file. Never put signing keys in this repository. For a rehearsal use a separate temporary key.
+3. Run `python3 scripts/catalog.py package build/catalog-payload.json build/catalog.sig build/v1.json` and `prompt-eval verify-catalog build/v1.json "$PUBLIC_KEY_BASE64"`. The public key must match the intended build. Verify the revision against the previous published revision as well.
+4. Publish the verified envelope separately at `https://jnjambrin0.github.io/Afino/catalog/v1.json`. Keep it outside `updates/stable/`, which the release pipeline replaces. This is a separate release operation. No automatic publishing is configured.
+5. Check Settings › Engine › View rates manually. Automatic checks follow Sparkle preferences on eligible builds at most once per 24 hours. An absent endpoint, failed fetch, bad signature, incompatible schema or older revision preserves the last valid data. With no valid cache the bundled version works offline. To undo a bad tariff publish the previous values under a higher revision with a new review date and signature. Historical estimates remain unchanged.

@@ -4,7 +4,7 @@ import Foundation
 ///
 /// - `response.created` → `.started` (the model from `response.model`, the id from `x-request-id`)
 /// - `response.output_item.added` of a `reasoning` item → `.thinking`
-/// - `response.output_text.delta` → `.textDelta` (the text is in `delta`)
+/// - `response.output_text.delta` → `.textDelta` for one answer, ignoring intermediate commentary
 /// - a `refusal` content part, `response.refusal.delta` or `response.refusal.done` → remembers
 ///   that the answer is a refusal
 /// - `response.completed` → `.finished(.complete)`, or `.refused` when the answer was a refusal
@@ -16,6 +16,29 @@ struct OpenAIStreamHandler: SSEStreamHandler {
     private var requestID: String?
     private var started = false
     private var sawRefusal = false
+    private var commentaryIDs: Set<String> = []
+    private var commentaryIndices: Set<Int> = []
+    private var currentMessage = Message()
+    private var answer: Message?
+
+    private struct Message {
+        var id: String?
+        var index: Int?
+        var commentary = false
+        var afterAnswer = false
+
+        func matches(_ other: Message) -> Bool {
+            if let id, let otherID = other.id, id != otherID { return false }
+            if let index, let otherIndex = other.index, index != otherIndex { return false }
+            return true
+        }
+
+        /// Some streams omit one or both identifiers on a delta.
+        mutating func fillMissing(from other: Message) {
+            id = id ?? other.id
+            index = index ?? other.index
+        }
+    }
 
     init(requestedModel: String, knownSecrets: [String]) {
         self.requestedModel = requestedModel
@@ -36,13 +59,37 @@ struct OpenAIStreamHandler: SSEStreamHandler {
         case "response.created":
             started = true
             emit(.started(servedModel: json["response"]["model"].string ?? requestedModel, requestID: requestID))
-        case "response.output_item.added":
-            if json["item"]["type"].string == "reasoning" {
+        case "response.output_item.added", "response.output_item.done":
+            let item = json["item"]
+            if item["type"].string == "message" {
+                let message = Message(id: item["id"].string, index: json["output_index"].int,
+                                      commentary: item["phase"].string == "commentary", afterAnswer: answer != nil)
+                if json["type"].string == "response.output_item.added" { currentMessage = message }
+                if message.commentary {
+                    if let id = message.id { commentaryIDs.insert(id) }
+                    if let index = message.index { commentaryIndices.insert(index) }
+                    if answer?.matches(message) == true { throw malformed }
+                }
+            } else if item["type"].string == "reasoning", json["type"].string == "response.output_item.added" {
                 startIfNeeded(emit)
                 emit(.thinking)
             }
         case "response.output_text.delta":
             guard let text = json["delta"].string, !text.isEmpty else { break }
+            var message = Message(id: json["item_id"].string, index: json["output_index"].int)
+            if currentMessage.matches(message) {
+                if currentMessage.commentary { break }
+                // A new item boundary is meaningful even when both identifiers are absent.
+                guard !currentMessage.afterAnswer else { throw malformed }
+                message.fillMissing(from: currentMessage)
+            }
+            if let id = message.id, commentaryIDs.contains(id) { break }
+            if let index = message.index, commentaryIndices.contains(index) { break }
+            if let answer {
+                guard answer.matches(message) else { throw malformed }
+                message.fillMissing(from: answer)
+            }
+            answer = message
             startIfNeeded(emit)
             emit(.textDelta(text))
         case "response.content_part.added":
@@ -56,6 +103,7 @@ struct OpenAIStreamHandler: SSEStreamHandler {
             startIfNeeded(emit)
             let response = json["response"]
             let refused = sawRefusal || Self.containsRefusal(response["output"])
+            if !refused { try validateAnswer(response["output"]) }
             emit(.finished(refused ? .refused(category: nil) : .complete, usage: TokenUsage(openAI: response["usage"]).nonEmpty))
             return true
         case "response.incomplete":
@@ -81,6 +129,25 @@ struct OpenAIStreamHandler: SSEStreamHandler {
         return false
     }
 
+    private var malformed: AttemptFailure { AttemptFailure(error: .malformedResponse, requestID: requestID) }
+
+    /// A message phase can arrive only at completion. Never accept a preview as a complete
+    /// prompt if it came from commentary or there is a second possible answer.
+    private func validateAnswer(_ output: JSONValue) throws(AttemptFailure) {
+        var found = false
+        for (index, item) in output.array.enumerated() where item["type"].string == "message" {
+            let message = Message(id: item["id"].string, index: index)
+            if item["phase"].string == "commentary" {
+                if answer?.matches(message) == true { throw malformed }
+            } else if item["content"].array.contains(where: {
+                $0["type"].string == "output_text" && $0["text"].string?.isEmpty == false
+            }) {
+                guard !found, answer?.matches(message) == true else { throw malformed }
+                found = true
+            }
+        }
+    }
+
     /// Whether the completed response's output holds a refusal: a `message` item whose content
     /// has a part of type "refusal" (`ResponseOutputRefusal`) instead of `output_text`. Checked as
     /// well as the streamed events, so a refusal is caught even if none of them arrived.
@@ -104,6 +171,7 @@ extension TokenUsage {
             inputTokens: usage["input_tokens"].int,
             outputTokens: usage["output_tokens"].int,
             cacheReadInputTokens: usage["input_tokens_details"]["cached_tokens"].int,
+            cacheCreationInputTokens: usage["input_tokens_details"]["cache_write_tokens"].int,
             reasoningTokens: usage["output_tokens_details"]["reasoning_tokens"].int
         )
     }

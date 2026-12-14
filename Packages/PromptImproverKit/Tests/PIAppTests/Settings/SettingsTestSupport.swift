@@ -97,10 +97,14 @@ enum SettingsSamples {
 
     /// The targets the app ships, in picker order.
     static let targets = [
-        TargetSummary(id: "claude", name: "Claude", monogram: .letters("Cl")),
-        TargetSummary(id: "gpt", name: "GPT", monogram: .letters("Gp")),
-        TargetSummary(id: "gemini", name: "Gemini", monogram: .letters("Ge")),
+        TargetSummary(id: "claude", name: "Claude", monogram: .brand(.claude)),
+        TargetSummary(id: "gpt", name: "GPT", monogram: .brand(.openai)),
+        TargetSummary(id: "gemini", name: "Gemini", monogram: .brand(.gemini)),
         TargetSummary(id: "generic", name: "Any model", monogram: .symbol("circle.dotted")),
+        TargetSummary(id: "codex", name: "Codex", monogram: .brand(.codex)),
+        TargetSummary(id: "claude-code", name: "Claude Code", monogram: .brand(.claudeCode)),
+        TargetSummary(id: "perplexity", name: "Perplexity", monogram: .brand(.perplexity)),
+        TargetSummary(id: "grok", name: "Grok", monogram: .brand(.grok)),
     ]
 
     /// A fixed sample in the shape of the panel's reference (`PanelKeyMap.referenceGroups()`), so

@@ -1,0 +1,22 @@
+{
+  "id": "en-file-check",
+  "title": "Check one file against web sources",
+  "draft": "Summarize the attendance figures in Visits.pdf. Check them against sources on the web.",
+  "target": "perplexity",
+  "expectedLanguage": "en",
+  "mustMatch": [
+    "(?i)\\b(?:attend\\w*|visits|visitor\\w*|footfall|turnout)\\b",
+    "(?i)\\b(?:cross[- ]?check\\w*|check\\w*|compar\\w*|verif\\w*|confirm\\w*|corroborat\\w*|validat\\w*|fact[- ]?check\\w*|triangulat\\w*|match\\w* against)\\b",
+    "(?i)\\b(?:web|online|internet|external|outside|other sources)\\b"
+  ],
+  "mustNotMatch": [
+    "(?i)\\b(?:no|never|avoid|without|not|don['’]t|refrain from|exclude)\\b.{0,45}\\b(?:web|internet|online|external|outside|other sources|brows\\w*|search\\w*)\\b",
+    "(?i)\\b(?:only|solely|exclusively)\\s+(?:use |on |from )?(?:this file|Visits\\.pdf)\\b",
+    "(?i)(?:https?://|search_(?:domain|recency|after_date|before_date)_filter|\\b(?:\\d+|three|five|ten)\\s+(?:sources|links|websites)\\b)"
+  ],
+  "preserveVerbatim": [
+    "Visits.pdf"
+  ],
+  "inSmoke": false,
+  "notes": "The user explicitly requests external verification of the same figures."
+}

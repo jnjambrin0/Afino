@@ -13,6 +13,7 @@ struct EnginePane: View {
     var body: some View {
         SettingsPaneContainer(SettingsPane.engine.title) {
             rewriteSection
+            RateSection(context: context)
             keysSection
         }
     }
@@ -33,6 +34,7 @@ struct EnginePane: View {
                     ),
                     isAvailable: \.isEnabled,
                     unavailableHelp: { _ in SettingsStrings.text("settings.engine.provider.needsKey") },
+                    brand: { $0.provider.brandMark },
                     title: { $0.provider.displayName }
                 )
                 .fixedSize()
@@ -62,6 +64,9 @@ struct EnginePane: View {
                 }
             }
 
+            if let date = context.catalog.shutdowns[settings.provider]?[settings.engineSelection.model] {
+                SettingsFooter(SettingsStrings.text("settings.rates.shutdown", date))
+            }
             if case .custom(let modelID, _) = settings.preset {
                 customModelRow(modelID: modelID)
                 modelIDRow(modelID: modelID)
@@ -129,7 +134,7 @@ struct EnginePane: View {
 
     @ViewBuilder
     private var effortRow: some View {
-        let options = EngineOptions.effortOptions(for: settings.preset, provider: settings.provider)
+        let options = EngineOptions.effortOptions(for: settings.engineSelection.capabilities)
         if !options.isEmpty {
             SettingsRow(
                 title: SettingsStrings.text("settings.engine.effort.title"),
@@ -139,7 +144,7 @@ struct EnginePane: View {
                     SettingsStrings.text("settings.engine.effort.title"),
                     options: options,
                     selection: Binding(
-                        get: { EngineOptions.selectedEffort(for: settings.preset, provider: settings.provider) ?? .medium },
+                        get: { settings.engineSelection.effort ?? options[0] },
                         set: { settings.preset = EngineOptions.preset(settings.preset, settingEffort: $0) }
                     ),
                     title: \.settingsTitle
@@ -163,6 +168,10 @@ struct EnginePane: View {
                     openURL: context.openURL
                 )
                 .settingsRowPadding()
+                if let vault = context.vault as? CredentialVault, let used = vault.lastSuccessfulModel[provider] {
+                    Text(SettingsStrings.text("settings.engine.success", used))
+                        .foregroundStyle(.secondary).settingsRowPadding()
+                }
             }
         }
     }

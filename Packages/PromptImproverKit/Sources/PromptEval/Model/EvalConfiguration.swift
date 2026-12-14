@@ -119,16 +119,21 @@ struct EvalConfiguration: Codable, Sendable, Hashable, Identifiable {
             [
                 candidate(.anthropic, "claude-haiku-5-5", .low, thinkingDisabled: true),
                 candidate(.anthropic, "claude-haiku-5-5", .low),
+                candidate(.anthropic, "claude-haiku-5-5", .medium),
                 candidate(.anthropic, "claude-sonnet-5-5", .low),
                 candidate(.anthropic, "claude-sonnet-5-5", .medium),
                 candidate(.anthropic, "claude-opus-5-5", .low),
                 candidate(.anthropic, "claude-opus-5-5", .medium),
+                candidate(.anthropic, "claude-fable-5-2", .medium),
             ]
         case .openai:
             [
                 candidate(.openai, "gpt-6-luna", Effort.none),
                 candidate(.openai, "gpt-6-luna", .low),
                 candidate(.openai, "gpt-6.1-terra", .low),
+                candidate(.openai, "gpt-6.1-terra", .medium),
+                candidate(.openai, "gpt-6.3-astra", .low),
+                candidate(.openai, "gpt-6.3-astra", .medium),
                 candidate(.openai, "gpt-6.2-sol", .low),
                 candidate(.openai, "gpt-6.2-sol", .medium),
                 candidate(.openai, "gpt-6.2-astra", .low),

@@ -4,6 +4,29 @@ All notable changes to Afino are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-14
+
+### Added
+
+- Bundled SVG logos identify the active provider and target in the panel, selectors, API key fields and history. Hover over the provider for its name.
+- Optional Codex, Claude Code, Perplexity and Grok targets and grouped clarification questions, all off by default.
+- Rates on demand, per-version estimates and independent local usage statistics.
+- Side-by-side comparison from ⌘K, with word counts and local review of possible losses on shortening.
+- Verified catalog updates, controlled shortening and paired scope tests, and blinded comparisons of downstream answers.
+
+### Changed
+
+- Refreshed all eight target guides. Switching targets adapts the selected version.
+- Preserve newer clipboard contents, clear recall and list state on history changes, and distinguish saved keys from verified access.
+- Use GPT-6.3 Astra for OpenAI Quality while keeping explicitly saved custom models.
+- Shorten editable prose with an adaptive word target. Keep the latest version’s language, protected source and the scope of the user’s instructions.
+- Separate final OpenAI messages from intermediate commentary and reject ambiguous multi-message replies.
+- Ask for fenced source verbatim and leave the clipboard alone if a rewrite drops or changes a sample or a recognized template field. Allow manual review and copying.
+
+### Known limitations
+
+- Shortening can lose context, particularly with Fast models. Review important constraints with Compare Changes. Local alerts cover only some omissions. [Evaluation results](docs/AFINO-PREPUBLICACION.md).
+
 ## [1.0.2] - 2026-11-22
 
 ### Changed
@@ -54,7 +77,8 @@ PromptImprover is now **Afino**, rewritten from the ground up. Press a shortcut,
 
 PromptImprover 0.x drove the `codex` and `claude` command-line tools. Its releases are on the [releases page](https://github.com/jnjambrin0/Afino/releases?q=v0&expanded=true).
 
-[Unreleased]: https://github.com/jnjambrin0/Afino/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/jnjambrin0/Afino/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/jnjambrin0/Afino/releases/tag/v1.1.0
 [1.0.2]: https://github.com/jnjambrin0/Afino/releases/tag/v1.0.2
 [1.0.1]: https://github.com/jnjambrin0/Afino/releases/tag/v1.0.1
 [1.0.0]: https://github.com/jnjambrin0/Afino/releases/tag/v1.0.0

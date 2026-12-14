@@ -3,9 +3,9 @@ import Testing
 @testable import PIPrompts
 
 struct BundledPackTests {
-    static let shippedIDs = ["claude", "gpt", "gemini", "generic"]
+    static let shippedIDs = ["claude", "gpt", "gemini", "generic", "codex", "claude-code", "perplexity", "grok"]
 
-    @Test func loadsTheFourShippedPacksInPickerOrder() throws {
+    @Test func loadsTheEightShippedPacksInPickerOrder() throws {
         let library = try Bundled.library()
 
         #expect(library.packs.map(\.id) == Self.shippedIDs)

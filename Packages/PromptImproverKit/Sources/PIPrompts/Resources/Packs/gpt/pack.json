@@ -4,14 +4,14 @@
   "displayName": "ChatGPT",
   "vendorFamily": "openai",
   "promptLabel": "ChatGPT / GPT (OpenAI)",
-  "coversModels": "GPT-6 family: GPT-6.2 Astra and Sol, GPT-6.1 Terra, GPT-6 Luna",
+  "coversModels": "ChatGPT and the GPT family",
   "monogram": "Gp",
   "sortOrder": 2,
   "sources": [
     {
-      "title": "Using GPT-6.2",
-      "url": "https://developers.openai.com/api/docs/guides/latest-model/gpt-6.2-astra.md",
-      "retrievedOn": "2026-11-21"
+      "title": "GPT-6.3 Astra migration",
+      "url": "https://developers.openai.com/api/docs/guides/latest-model/gpt-6.3-astra.md",
+      "retrievedOn": "2026-12-14"
     },
     {
       "title": "Prompt engineering",
@@ -24,6 +24,6 @@
       "retrievedOn": "2026-11-21"
     }
   ],
-  "packVersion": "2026.11.1",
-  "reviewedOn": "2026-11-21"
+  "packVersion": "2026.12.2",
+  "reviewedOn": "2026-12-14"
 }

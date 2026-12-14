@@ -155,6 +155,15 @@ struct OutputPostProcessorTests {
         #expect(OutputPostProcessor.finalize(testCase.output, draft: testCase.draft) == testCase.expected)
     }
 
+    @Test func onlyTheExactCurrentEnvelopeCanBeRemoved() {
+        let own = "<draft id=\"other\">Template</draft id=\"other\">"
+        let echoed = "<draft id=\"abcd\">\n\(own)\n</draft id=\"abcd\">"
+        #expect(OutputPostProcessor.finalize(echoed, draft: own, draftID: "abcd") == own)
+        #expect(OutputPostProcessor.finalize(echoed, draft: own, draftID: "wrong") == echoed)
+        #expect(OutputPostProcessor.finalize(own, draft: own, draftID: "abcd") == own)
+        #expect(OutputPostProcessor.finalize(echoed, draft: own) == echoed)
+    }
+
     @Test func longOutputIsNeverTruncated() {
         let long = (1...5_000).map { "Line \($0) of a very long prompt with ``` and <tags>." }.joined(separator: "\n")
         #expect(OutputPostProcessor.finalize(long, draft: "x") == long)

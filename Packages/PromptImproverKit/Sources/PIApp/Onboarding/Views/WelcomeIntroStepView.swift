@@ -1,15 +1,17 @@
 import PIDesign
+import PIProviders
 import SwiftUI
 
 /// Step 1: what Afino is, in one sentence, and the panel doing it.
 struct WelcomeIntroStepView: View {
     let flow: WelcomeFlow
     let target: WelcomeIllustrationTarget
+    let engine: ProviderID
 
     var body: some View {
         WelcomeStepLayout(step: .welcome, subtitle: OnboardingStrings.text("welcome.intro.subtitle")) {
             WelcomeStage {
-                WelcomeIllustration(target: target, hasPlayed: flow.hasPlayedIllustration) {
+                WelcomeIllustration(target: target, engine: engine, hasPlayed: flow.hasPlayedIllustration) {
                     flow.hasPlayedIllustration = true
                 }
             }

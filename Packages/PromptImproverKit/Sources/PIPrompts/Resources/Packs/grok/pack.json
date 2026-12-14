@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "grok",
+  "displayName": "Grok",
+  "vendorFamily": "xai",
+  "promptLabel": "Grok",
+  "coversModels": "Grok workflows",
+  "monogram": "Gr",
+  "sortOrder": 8,
+  "sources": [
+    {
+      "title": "Grok",
+      "url": "https://docs.grok.com/developers/tools/web-search",
+      "retrievedOn": "2026-12-14"
+    }
+  ],
+  "packVersion": "2026.12.2",
+  "reviewedOn": "2026-12-14"
+}

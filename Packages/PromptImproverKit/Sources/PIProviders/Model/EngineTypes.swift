@@ -48,6 +48,7 @@ public struct EngineRequest: Sendable, Hashable {
     /// The conversation; the last turn is the user's. A trailing assistant turn is never sent.
     public var turns: [Turn]
     /// Anthropic only: asks for server-side fallback on a refusal (set from the model catalog).
+    public var requestClarifications = false
     public var serverSideFallback: Bool
 
     public init(
@@ -166,6 +167,7 @@ public struct RemoteModel: Sendable, Hashable, Codable, Identifiable {
     /// Nil when the provider did not say; empty when it said the model takes no effort setting.
     public var supportedEfforts: [Effort]?
     /// Whether `thinking: {type: "disabled"}` is accepted (Anthropic only).
+    public var shutdownDate: String?
     public var supportsThinkingDisabled: Bool?
 
     public init(
@@ -180,5 +182,19 @@ public struct RemoteModel: Sendable, Hashable, Codable, Identifiable {
         self.maxOutputTokens = maxOutputTokens
         self.supportedEfforts = supportedEfforts
         self.supportsThinkingDisabled = supportsThinkingDisabled
+    }
+}
+
+extension EngineRequest {
+    /// Shared by the panel and prompt-eval, including revision turns.
+    public init(selection: EngineSelection, systemBlocks: [String], conversation: [Turn]) {
+        let count = conversation.reduce(0) { count, turn in
+            switch turn {
+            case .user(let text), .assistant(let text): count + text.count
+            }
+        }
+        self.init(selection: selection,
+                  maxOutputTokens: ModelCatalog.maxOutputTokens(forInputCharacters: count, capabilities: selection.capabilities),
+                  systemBlocks: systemBlocks, turns: conversation)
     }
 }

@@ -43,7 +43,7 @@ struct ModelsEndpointTests {
 
     @Test func openAIKeepsOnlyGPTTextModels() async throws {
         let ids = [
-            "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-4.1",
+            "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-4.1",
             "gpt-6-audio-preview", "gpt-6-realtime", "gpt-image-2", "gpt-6-mini-tts", "gpt-6-transcribe",
             "text-embedding-3-large", "o4-mini", "chatgpt-4o-latest", "gpt-oss-120b", "dall-e-3", "gpt-6.2-sol-embedding",
         ]
@@ -51,7 +51,7 @@ struct ModelsEndpointTests {
         let server = StubServer()
         server.enqueueJSON(status: 200, body: Data(body.utf8))
         let models = try await makeOpenAI(server).models(key: testOpenAIKey)
-        #expect(models.map(\.id) == ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-4.1"])
+        #expect(models.map(\.id) == ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-4.1"])
         #expect(server.requests.first?.header("authorization") == "Bearer \(testOpenAIKey.rawValue)")
     }
 

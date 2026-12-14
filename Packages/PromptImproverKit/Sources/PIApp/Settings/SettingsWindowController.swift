@@ -41,7 +41,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
                     Log.logger(.store).error("Could not clear the history")
                     return false
                 }
-                await session.refreshRecallDrafts()
+                session.discardHistoryCache()
                 return true
             }
         )

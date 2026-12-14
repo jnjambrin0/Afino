@@ -9,7 +9,7 @@ struct EngineOptionsTests {
         (EnginePreset.quality, ProviderID.anthropic, "claude-opus-5-5"),
         (.balanced, .anthropic, "claude-sonnet-5-5"),
         (.fast, .anthropic, "claude-haiku-5-5"),
-        (.quality, .openai, "gpt-6.2-astra"),
+        (.quality, .openai, "gpt-6.3-astra"),
         (.balanced, .openai, "gpt-6.2-sol"),
         (.fast, .openai, "gpt-6-luna"),
         (.custom(model: "claude-fable-5-2", effort: .high), .anthropic, "claude-fable-5-2"),
@@ -32,6 +32,7 @@ struct EngineOptionsTests {
         (EnginePreset.quality, ProviderID.anthropic, EnginePreset.custom(model: "claude-opus-5-5", effort: .medium)),
         (.balanced, .anthropic, .custom(model: "claude-sonnet-5-5", effort: .low)),
         (.fast, .anthropic, .custom(model: "claude-haiku-5-5", effort: .low)),
+        (.quality, .openai, .custom(model: "gpt-6.3-astra", effort: .medium)),
         (.balanced, .openai, .custom(model: "gpt-6.2-sol", effort: .low)),
         (.fast, .openai, .custom(model: "gpt-6-luna", effort: Effort.none)),
     ])
@@ -46,7 +47,7 @@ struct EngineOptionsTests {
 
     @Test func effortChipsAreLimitedToWhatTheModelAccepts() {
         #expect(EngineOptions.effortOptions(for: .custom(model: "claude-opus-5-5", effort: nil), provider: .anthropic) == [.low, .medium, .high])
-        #expect(EngineOptions.effortOptions(for: .custom(model: "unknown-model", effort: nil), provider: .openai) == [.low, .medium, .high])
+        #expect(EngineOptions.effortOptions(for: .custom(model: "unknown-model", effort: nil), provider: .openai).isEmpty)
 
         var capabilities = ModelCapabilities.conservative
         capabilities.supportedEfforts = [.none, .low, .xhigh]

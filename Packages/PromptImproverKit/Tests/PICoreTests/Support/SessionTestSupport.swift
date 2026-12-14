@@ -48,6 +48,7 @@ final class ScriptedProvider: PromptEngineProvider, @unchecked Sendable {
 
 @MainActor
 final class RecordingClipboard: ClipboardWriting {
+    var changeCount = 0
     private(set) var writes: [String] = []
     func write(_ text: String) { writes.append(text) }
 }

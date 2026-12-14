@@ -1,0 +1,12 @@
+{
+  "id": "en-news",
+  "title": "Grok scope",
+  "draft": "Compare reports and confirmed facts about the Aurora launch on 5 May.",
+  "target": "grok",
+  "expectedLanguage": "en",
+  "mustContain": [
+    "Aurora"
+  ],
+  "inSmoke": false,
+  "notes": "Keep scope and literal details."
+}

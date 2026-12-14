@@ -28,7 +28,8 @@ struct SetupCardView: View {
             EChoiceChips(
                 PanelStrings.providerLabel,
                 options: ProviderID.allCases,
-                selection: Binding(get: { provider }, set: { controller.selectProvider($0) })
+                selection: Binding(get: { provider }, set: { controller.selectProvider($0) }),
+                brand: { $0.brandMark }
             ) { $0.displayName }
             .disabled(isChecking)
             .fixedSize()

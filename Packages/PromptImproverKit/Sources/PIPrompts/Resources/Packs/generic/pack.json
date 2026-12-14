@@ -11,19 +11,34 @@
     {
       "title": "Prompting best practices",
       "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices",
-      "retrievedOn": "2026-11-21"
+      "retrievedOn": "2026-12-14"
     },
     {
-      "title": "Using GPT-6.2",
-      "url": "https://developers.openai.com/api/docs/guides/latest-model/gpt-6.2-astra.md",
-      "retrievedOn": "2026-11-21"
+      "title": "Using GPT-6.3",
+      "url": "https://developers.openai.com/api/docs/guides/latest-model",
+      "retrievedOn": "2026-12-14"
     },
     {
       "title": "Prompt design strategies",
       "url": "https://aistudio.google.com/docs/prompting-strategies",
-      "retrievedOn": "2026-11-21"
+      "retrievedOn": "2026-12-14"
+    },
+    {
+      "title": "Mistral",
+      "url": "https://docs.mistral.ai/inference/prompting",
+      "retrievedOn": "2026-12-14"
+    },
+    {
+      "title": "DeepSeek",
+      "url": "https://api-docs.deepseek.com/guides/thinking_mode/",
+      "retrievedOn": "2026-12-14"
+    },
+    {
+      "title": "Qwen",
+      "url": "https://qwen.readthedocs.io/en/latest/getting_started/quickstart.html",
+      "retrievedOn": "2026-12-14"
     }
   ],
-  "packVersion": "2026.11.1",
-  "reviewedOn": "2026-11-21"
+  "packVersion": "2026.12.1",
+  "reviewedOn": "2026-12-14"
 }

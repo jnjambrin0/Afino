@@ -1,4 +1,5 @@
 import Foundation
+import PIEvaluationSupport
 import PIPrompts
 import PIProviders
 
@@ -22,10 +23,11 @@ struct PromptEvalCLI: Sendable {
             console: StandardConsole(),
             currentDirectory: URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true),
             makeProvider: { provider in
-                switch provider {
-                case .anthropic: AnthropicProvider(session: session)
-                case .openai: OpenAIProvider(session: session)
+                let base: any PromptEngineProvider = switch provider {
+                case .anthropic: AnthropicProvider(session: session, retryPolicy: .none)
+                case .openai: OpenAIProvider(session: session, retryPolicy: .none)
                 }
+                return MeteredProvider(base: base, budget: .live)
             }
         )
     }
@@ -33,6 +35,31 @@ struct PromptEvalCLI: Sendable {
     /// Runs the command and returns the exit status.
     func run(_ arguments: [String]) async -> Int32 {
         do {
+            if arguments == ["budget"] {
+                guard let summary = try? EvaluationBudget.live.summary() else { throw EvalError.io("Cannot read the campaign ledger.") }
+                console.write(summary)
+                return 0
+            }
+            if arguments.first == "structured" { return try await structured(Array(arguments.dropFirst())) }
+            if arguments.first == "compare" { return try await compare(Array(arguments.dropFirst())) }
+            if arguments.first == "verify-catalog" {
+                guard arguments.count == 3, let key = Data(base64Encoded: arguments[2]),
+                      let data = try? Data(contentsOf: resolve(arguments[1])),
+                      let snapshot = try? SignedCatalog.decode(data, verificationKey: key),
+                      snapshot.revision > CatalogSnapshot.bundled.revision,
+                      snapshot.reviewed >= CatalogSnapshot.bundled.reviewed else {
+                    throw EvalError.usage("Expected a newer, compatible signed catalog file and its Base64 public key.")
+                }
+                console.write("Verified revision \(snapshot.revision), reviewed \(snapshot.reviewed)")
+                return 0
+            }
+            if arguments == ["catalog"] {
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
+                guard let payload = try? encoder.encode(CatalogSnapshot.bundled) else { return 2 }
+                console.write(String(decoding: payload, as: UTF8.self))
+                return 0
+            }
             let options = try EvalOptions.parse(arguments)
             if options.showHelp {
                 console.write(EvalOptions.usage)
@@ -49,7 +76,7 @@ struct PromptEvalCLI: Sendable {
             }
         } catch {
             console.writeError("prompt-eval: \(error)")
-            if case .usage = error {
+            if case EvalError.usage = error {
                 console.writeError("Run `prompt-eval --help` for usage.")
             }
             return 2
@@ -80,15 +107,28 @@ struct PromptEvalCLI: Sendable {
             console.write("Skipping \(provider.displayName): \(EvalKeys.variable(for: provider)) is not set.")
         }
 
-        let resources = try loadResources()
+        let resources = try loadResources(reference: options.reference, study: options.study)
+        if options.study == .contrasts {
+            console.write("Paired scope study. Not eligible for release coverage.")
+        } else if options.study == .compression {
+            console.write("Fixed-input compression study. One rewrite per job. Not eligible for release coverage.")
+        }
         let plan = try EvalPlan.make(
             mode: options.mode,
             providers: available,
             library: resources.fixtures,
             fixtureIDs: options.fixtureIDs,
             repetitions: options.repetitions,
-            judge: options.judge
+            judge: options.judge,
+            configurationIDs: options.configurationIDs,
+            probeCaches: options.probeCaches
         )
+        if options.reference != nil {
+            for fixture in plan.fixtures where resources.packs.pack(withID: fixture.target) == nil {
+                throw .usage("Reference lacks target \(fixture.target). Choose shared fixtures.")
+            }
+            console.write("Using reference prompt resources from \(options.reference ?? "").")
+        }
         if options.judge == true, plan.judge == nil {
             console.write("No key for a judge model, so the judge will not run.")
         }
@@ -108,14 +148,15 @@ struct PromptEvalCLI: Sendable {
         try ResultsStore.createDirectory(directory)
         let startedAt = now()
         var info = RunInfo(
-            mode: options.mode.rawValue,
+            mode: options.study?.rawValue ?? options.mode.rawValue + (options.reference == nil ? "" : "-reference"),
             startedAt: startedAt,
             finishedAt: nil,
             repetitions: plan.repetitions,
             fixtureIDs: plan.fixtures.map(\.id),
             configurations: plan.configurations,
             judgeModel: plan.judge?.primary.label,
-            crossCheckModel: plan.judge?.crossCheck?.label
+            crossCheckModel: plan.judge?.crossCheck?.label,
+            promptDigest: try PromptDigest.make(fixtures: plan.fixtures, packs: resources.packs, composer: resources.composer)
         )
         try ResultsStore.writeJSON(info, to: directory.appending(path: ResultsStore.runInfoFile))
         let writer = try ResultsWriter(url: directory.appending(path: ResultsStore.resultsFile))
@@ -165,7 +206,8 @@ struct PromptEvalCLI: Sendable {
         let resultsURL = resolve(path)
         let sourceDirectory = resultsURL.deletingLastPathComponent()
         let saved = try ResultsStore.readRecords(at: resultsURL)
-        let resources = try loadResources()
+        let savedInfo = ResultsStore.readJSON(RunInfo.self, at: sourceDirectory.appending(path: ResultsStore.runInfoFile))
+        let resources = try loadResources(study: savedInfo.flatMap { EvalOptions.Study(rawValue: $0.mode) })
 
         var changed = 0
         var unknown = Set<String>()
@@ -180,7 +222,6 @@ struct PromptEvalCLI: Sendable {
             return rechecked
         }
 
-        let savedInfo = ResultsStore.readJSON(RunInfo.self, at: sourceDirectory.appending(path: ResultsStore.runInfoFile))
         var configurations: [EvalConfiguration] = []
         for record in records where !configurations.contains(where: { $0.id == record.configuration.id }) {
             configurations.append(record.configuration)
@@ -203,9 +244,15 @@ struct PromptEvalCLI: Sendable {
             fixtureIDs: savedInfo?.fixtureIDs ?? fixtureIDs,
             configurations: savedInfo?.configurations ?? configurations,
             judgeModel: savedInfo?.judgeModel,
-            crossCheckModel: savedInfo?.crossCheckModel
+            crossCheckModel: savedInfo?.crossCheckModel,
+            promptDigest: savedInfo?.promptDigest
         )
         var notes = ["Re-checked from \(resultsURL.path(percentEncoded: false)) with the current fixtures and checks; no request was sent."]
+        let currentDigest = try PromptDigest.make(fixtures: fixtures, packs: resources.packs, composer: resources.composer)
+        let samePrompts = currentDigest == info.promptDigest
+        if !samePrompts {
+            notes.append("Prompt comparison unavailable or changed. Saved grades describe the original run only.")
+        }
         if !unknown.isEmpty {
             notes.append("Fixtures no longer defined, kept with their saved checks: \(unknown.sorted().joined(separator: ", ")).")
         }
@@ -226,7 +273,7 @@ struct PromptEvalCLI: Sendable {
         try ResultsStore.writeJSON(configurationChecks, to: directory.appending(path: ResultsStore.configurationChecksFile))
         try ResultsStore.writeJSON(info, to: directory.appending(path: ResultsStore.runInfoFile))
         let gate = try writeSummary(info: info, records: records, configurationChecks: configurationChecks,
-                                    library: resources.fixtures, notes: notes, directory: directory)
+                                    library: resources.fixtures, notes: notes, directory: directory, samePrompts: samePrompts)
         console.write("Re-checked \(records.count) runs; \(changed) changed between passing and failing.")
         printVerdict(gate, directory: directory)
         return gate.exitStatus
@@ -282,9 +329,19 @@ struct PromptEvalCLI: Sendable {
         var composer: PromptComposer
     }
 
-    private func loadResources() throws(EvalError) -> Resources {
-        let fixtures = try FixtureLibrary.bundled()
+    private func loadResources(reference: String? = nil, study: EvalOptions.Study? = nil) throws(EvalError) -> Resources {
+        let fixtures: FixtureLibrary
+        switch study {
+        case .compression: fixtures = try FixtureLibrary.compression()
+        case .contrasts: fixtures = try FixtureLibrary.contrasts()
+        case nil: fixtures = try FixtureLibrary.bundled()
+        }
         do {
+            if let reference {
+                let folder = resolve(reference)
+                return Resources(fixtures: fixtures, packs: try TargetPackLibrary(packsDirectory: folder.appending(path: "Packs")),
+                                 composer: try PromptComposer(resourcesDirectory: folder))
+            }
             return Resources(fixtures: fixtures, packs: try TargetPackLibrary.bundled(), composer: try PromptComposer.bundled())
         } catch {
             throw .io("Cannot load the prompt engine's resources: \(error)")
@@ -303,7 +360,9 @@ struct PromptEvalCLI: Sendable {
         } else {
             console.write("Judge: off (the gate cannot pass without it).")
         }
-        console.write("Plus a cache probe per configuration: \(plan.configurations.count * 2) requests.")
+        if plan.cacheProbeFixture != nil {
+            console.write("Plus a cache probe per configuration: \(plan.configurations.count * 2) requests.")
+        }
         let lines = CostEstimator.lines(for: plan.requestEstimates(library: resources.packs, composer: resources.composer))
         func name(_ line: CostLine) -> String { line.isJudge ? "\(line.model) (judge)" : line.model }
         let width = (lines.map { name($0).count }.max() ?? 5) + 2
@@ -320,13 +379,14 @@ struct PromptEvalCLI: Sendable {
     }
 
     /// Computes each configuration's statistics and the gate verdict, and writes `summary.md`.
-    private func writeSummary(
+    func writeSummary(
         info: RunInfo,
         records: [RunRecord],
         configurationChecks: [ConfigurationCheck],
         library: FixtureLibrary,
         notes: [String],
-        directory: URL
+        directory: URL,
+        samePrompts: Bool = true
     ) throws(EvalError) -> GateReport {
         var configurations = info.configurations
         for record in records where !configurations.contains(where: { $0.id == record.configuration.id }) {
@@ -341,7 +401,24 @@ struct PromptEvalCLI: Sendable {
         if info.judgeModel == nil {
             notes.append("The judge did not run, so its criteria are not evaluated and the verdict cannot be PASS.")
         }
-        let gate = ShipGate.evaluate(stats: stats, configurationChecks: configurationChecks, notes: notes)
+        var gate = ShipGate.evaluate(stats: stats, configurationChecks: configurationChecks, notes: notes)
+        // Inspect the records, including on an offline recheck. Run metadata alone can't
+        // detect a missing job, an interrupted file or duplicate repetitions.
+        let fixtures = Set(library.fixtures.map(\.id))
+        let missing = ProviderID.allCases.flatMap(EvalConfiguration.shippedPresets(for:)).filter { config in
+            let rows = records.filter { $0.configuration == config }
+            let groups = Dictionary(grouping: rows, by: \.fixtureID)
+            let probed = configurationChecks.contains { $0.configurationID == config.id && $0.name == ConfigurationChecks.Name.cacheRead }
+            return !probed || Set(groups.keys) != fixtures || groups.values.contains {
+                $0.count != Set($0.map(\.repetition)).count || !Set($0.map(\.repetition)).isSuperset(of: [1, 2, 3])
+            }
+        }
+        if !samePrompts && gate.verdict == .pass { gate.verdict = .incomplete }
+        if !missing.isEmpty || info.judgeModel == nil || info.finishedAt == nil || info.mode != EvalMode.full.rawValue {
+            gate.notes.append("Incomplete coverage (finished full run, all fixtures, cache probes, three repetitions and grades required). Missing: "
+                              + missing.map(\.id).joined(separator: ", "))
+            if gate.verdict == .pass { gate.verdict = .incomplete }
+        }
         let summary = SummaryWriter.markdown(SummaryInput(info: info, records: records, configurationChecks: configurationChecks,
                                                           stats: stats, gate: gate))
         try ResultsStore.write(Data(summary.utf8), to: directory.appending(path: ResultsStore.summaryFile))
@@ -407,7 +484,7 @@ struct PromptEvalCLI: Sendable {
         }
     }
 
-    private func resolve(_ path: String) -> URL {
+    func resolve(_ path: String) -> URL {
         let expanded = (path as NSString).expandingTildeInPath
         return expanded.hasPrefix("/")
             ? URL(fileURLWithPath: expanded)

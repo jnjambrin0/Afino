@@ -39,6 +39,8 @@ struct PanelProblemPresentationTests {
         Row(problem: engine(.contextTooLong), symbol: "exclamationmark.circle", tint: .orange, key: "error.contextTooLong", recovery: .edit),
         Row(problem: engine(.cancelled), symbol: "exclamationmark.circle", tint: .orange, key: "error.generic", recovery: .tryAgain),
         Row(problem: .refused(category: "cyber"), symbol: "hand.raised", tint: .secondary, key: "error.refusal", recovery: .edit),
+        Row(problem: .changedFacts, symbol: "exclamationmark.triangle", tint: .orange, key: "error.changedFacts", recovery: .tryAgain),
+        Row(problem: .changedSource, symbol: "exclamationmark.triangle", tint: .orange, key: "error.changedSource", recovery: .tryAgain),
         Row(problem: .emptyOutput, symbol: "exclamationmark.circle", tint: .orange, key: "error.emptyOutput", recovery: .tryAgain),
         Row(problem: .truncated, symbol: "scissors", tint: .orange, key: "error.truncatedEmpty", recovery: .tryAgain),
     ]

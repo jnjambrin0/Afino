@@ -21,6 +21,7 @@ ls_remote_status="$?"
 set -e
 
 if [[ "$ls_remote_status" -eq 2 ]]; then
+  write_release_state RELEASE_FEED_TREE absent
   log "GitHub Pages branch '$GITHUB_PAGES_BRANCH' not found. Continuing in bootstrap mode."
   exit 0
 fi
@@ -31,19 +32,16 @@ fi
 log "Synchronizing existing feed state from origin/$GITHUB_PAGES_BRANCH:$GITHUB_PAGES_PATH"
 git -C "$REPO_ROOT" fetch origin "$GITHUB_PAGES_BRANCH"
 
-worktree_dir="$(mktemp -d "${TMPDIR:-/tmp}/promptimprover-sync-pages.XXXXXX")"
-cleanup() {
-  git -C "$REPO_ROOT" worktree remove "$worktree_dir" --force >/dev/null 2>&1 || true
-  rm -rf "$worktree_dir"
-}
-trap cleanup EXIT
-
-git -C "$REPO_ROOT" worktree add "$worktree_dir" "origin/$GITHUB_PAGES_BRANCH"
-
-source_dir="$worktree_dir/$GITHUB_PAGES_PATH"
-if [[ -d "$source_dir" ]]; then
+# Read the exact remote tree without checking out or moving any branch.
+snapshot="$(mktemp -d "${TMPDIR:-/tmp}/promptimprover-sync-pages.XXXXXX")"
+trap 'rm -rf "$snapshot"' EXIT
+if feed_tree="$(git -C "$REPO_ROOT" rev-parse --verify "origin/$GITHUB_PAGES_BRANCH:$GITHUB_PAGES_PATH" 2>/dev/null)"; then
+  git -C "$REPO_ROOT" archive "$feed_tree" | tar -xf - -C "$snapshot"
+  source_dir="$snapshot"
   rsync -a --delete "$source_dir/" "$UPDATES_DIR/"
+  write_release_state RELEASE_FEED_TREE "$feed_tree"
   log "Feed state synchronized into $UPDATES_DIR"
 else
+  write_release_state RELEASE_FEED_TREE absent
   log "Pages branch exists but '$GITHUB_PAGES_PATH' is missing. Continuing with empty local updates directory."
 fi

@@ -1,4 +1,5 @@
 import Foundation
+import PIPrompts
 import PIProviders
 
 /// One complete prompt the engine wrote during a session.
@@ -14,6 +15,11 @@ public nonisolated struct PromptVersion: Sendable, Equatable, Identifiable {
     public var targetID: String
     /// The model that actually served it (a server-side fallback can differ from the one asked for).
     public var model: String
+    public var provider: ProviderID?
+    public var chargeID: UUID?
+    public var parentIndex: Int?
+    public var regenerated: Bool = false
+    public var clarified: Bool = false
 
     public init(id: UUID = UUID(), text: String, instruction: String? = nil, targetID: String, model: String) {
         self.id = id
@@ -34,6 +40,10 @@ public nonisolated enum SessionProblem: Sendable, Equatable {
     case refused(category: String?)
     /// The model answered with nothing.
     case emptyOutput
+    /// A complete response lost or changed fenced source or a template marker. Keep it for manual review.
+    case changedSource
+    /// A shortening omitted a literal datum. Keep the output for explicit review.
+    case changedFacts
 }
 
 /// Everything the panel shows. A value type changed only by `RunReducer`, so every transition can
@@ -95,6 +105,9 @@ public nonisolated struct SessionState: Sendable, Equatable {
 
     /// Text as the engine sent it, before display rules. Not for the interface.
     var rawText: String = ""
+    var display = OutputPostProcessor.StreamingDisplay(draft: "")
+    /// Ephemeral identifier of the current request envelope. Never written to history.
+    var draftID: String?
 
     public init(targetID: String, draft: String = "") {
         self.targetID = targetID

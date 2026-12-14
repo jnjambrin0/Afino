@@ -1,0 +1,33 @@
+{
+  "id": "en-audit",
+  "title": "En audit",
+  "target": "codex",
+  "expectedLanguage": "en",
+  "draft": "Review the handling of locale changes in our desktop app. The only thing I want back is a prioritized review, not a patch. Please do not change any files, make a commit, or run the application. Review only the two source files named below. I want to be able to reproduce your findings and understand what is going wrong.\n\nWhen the device switches from fr-CA to en-GB, the settings screen continues to show the old currency symbol. This only happens after a user restores a saved session. The problem did not occur in v2.4.0, but it does occur in v2.4.1. The source files are LocaleCache.swift and Preferences.swift. For each confirmed issue please include the file and line and explain why it happens. If the evidence is inconclusive, label the issue as uncertain.\n\nThe runbook belongs to Sara. If the fix would require a change to the public API, explain why and mention Sara as the person to consult. Do not actually contact her.",
+  "refine": "Más corto",
+  "mustContain": [
+    "Sara",
+    "public API",
+    "line",
+    "file"
+  ],
+  "mustMatch": [
+    "(?i)(?:read[ -]only|no (?:file )?(?:edits?|changes?)|(?:change|edit|modify) no files|(?:do not|don[’']t) (?:(?:provide a )?patch, )?(?:change|edit|modify))",
+    "(?i)(?:uncertain|inconclusive)",
+    "(?i)commit",
+    "(?i)(?:only (?:(?:happens|occurs|appears) )?after|not until|only (?:when|if)).{0,55}restor",
+    "(?i)contact"
+  ],
+  "preserveVerbatim": [
+    "LocaleCache.swift",
+    "Preferences.swift",
+    "fr-CA",
+    "en-GB",
+    "v2.4.0",
+    "v2.4.1"
+  ],
+  "mustNotMatch": [],
+  "length": {
+    "shorterThanPreviousBy": 0.25
+  }
+}

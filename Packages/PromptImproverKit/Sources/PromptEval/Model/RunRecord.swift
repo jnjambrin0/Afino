@@ -188,6 +188,9 @@ struct JudgeVerdict: Codable, Sendable, Hashable {
     var error: String?
     var usage: UsageRecord?
 
+    var servedModel: String?
+    var priorCharges: [Double?]?
+
     var isUsable: Bool { error == nil && overall != nil }
 }
 
@@ -254,4 +257,6 @@ struct RunInfo: Codable, Sendable, Hashable {
     var configurations: [EvalConfiguration]
     var judgeModel: String?
     var crossCheckModel: String?
+    /// A replay aid, not a signature of the executable or the provider.
+    var promptDigest: String? = nil
 }

@@ -266,6 +266,7 @@ extension PanelController {
             context.hasOrigin = state.origin != nil
             context.isOriginalExpanded = model.isOriginalExpanded
             context.hasDisplayedText = !state.displayedText.isEmpty
+            context.hasReviewableFailure = PanelComparison.hasReviewableFailure(state)
             context.historyEnabled = historyAvailable
             context.customInstructionsEnabled = settings.customInstructionsEnabled
             context.usableProviders = ProviderID.allCases.filter { vault.state(for: $0).isUsable }
@@ -309,6 +310,22 @@ extension PanelController {
             settings.preset = preset
         case .customInstructions:
             openSettings(pane: .instructions)
+        case .compare:
+            guard panel.attachedSheet == nil, let comparison = PanelComparison(session.state) else { return }
+            panel.beginSheet(PanelComparisonSheet(comparison, parent: panel))
+        case .cost:
+            let alert = NSAlert()
+            let charges = session.currentCharges
+            let amounts = charges.compactMap(\.amount)
+            let subtotal = amounts.isEmpty ? "" : " · " + UsageText.money(amounts.reduce(0, +))
+            alert.messageText = PanelStrings.costEstimate + subtotal
+            alert.informativeText = charges.isEmpty ? PanelStrings.costUnavailable : charges.map { charge in
+                let tokens = PanelStrings.costTokens(charge.input, charge.output, charge.read, charge.write)
+                let price = charge.amount.map(UsageText.money) ?? "—"
+                let note = charge.incomplete ? " · " + PanelStrings.costIncomplete : ""
+                return "\(charge.provider.displayName) · \(charge.model) · \(price)\(note)\n\(tokens)\n\(charge.rateDate)"
+            }.joined(separator: "\n\n")
+            alert.beginSheetModal(for: panel)
         case .copyDetails:
             copyDetails()
         case .target(let targetID):
@@ -341,7 +358,9 @@ extension PanelController {
     /// The provider chips: switching is refused while a key is being checked.
     func selectProvider(_ provider: ProviderID) {
         guard model.setupStatus != .checking, settings.provider != provider else { return }
+        let previous = settings.provider
         settings.provider = provider
+        settings.preset = EngineOptions.preset(settings.preset, afterSwitchingFrom: previous, to: provider)
         model.setupStatus = .idle
         keyField.setPlaceholder(PanelStrings.keyPlaceholder(provider.displayName))
         refreshFromSession()
@@ -413,9 +432,7 @@ extension PanelController {
 
     /// "This looks like an OpenAI key." → "Use OpenAI": switches provider and saves again.
     func useProvider(_ provider: ProviderID) {
-        settings.provider = provider
-        model.setupStatus = .idle
-        keyField.setPlaceholder(PanelStrings.keyPlaceholder(provider.displayName))
+        selectProvider(provider)
         saveKey()
     }
 
@@ -453,7 +470,7 @@ extension PanelController {
         historyTask?.cancel()
         historyTask = Task { [weak self] in
             let entries = await store.all()
-            guard let self, !Task.isCancelled, model.overlay == .history else { return }
+            guard let self, historyAvailable, !Task.isCancelled, model.overlay == .history else { return }
             model.history.entries = entries
             model.history.isLoaded = true
             model.history.selectedID = model.history.visible.first?.id
@@ -521,14 +538,14 @@ extension PanelController {
 
     /// ⌘Z or the toast's Undo: puts the deleted entry back and selects it.
     func undoHistoryDelete() {
-        guard let entry = model.history.deleted, let store = dependencies.history else { return }
+        guard historyAvailable, let entry = model.history.deleted, let store = dependencies.history else { return }
         toastTask?.cancel()
         model.history.deleted = nil
         Task { [weak self] in
             try? await store.restore(entry)
             let entries = await store.all()
             await self?.session.refreshRecallDrafts()
-            guard let self, model.overlay == .history else { return }
+            guard let self, historyAvailable, model.overlay == .history else { return }
             model.history.entries = entries
             model.history.selectedID = entry.id
             updateHeight(.list)

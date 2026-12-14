@@ -60,7 +60,9 @@ struct RequestBuildingTests {
             Issue.record("the last turn is not the user's")
             return
         }
-        #expect(revision == "<revision_request>\nmás corto\n</revision_request>\n\nApply this to your previous prompt and reply with the complete revised prompt only.")
+        #expect(revision.hasPrefix("<revision_request>\nmás corto\n</revision_request>\n\nApply this to your previous prompt and reply with the complete revised prompt only."))
+        #expect(revision.contains("Shorten the prompt itself"))
+        #expect(!revision.contains("Aim for about"))
     }
 
     @Test
@@ -98,12 +100,13 @@ struct RequestBuildingTests {
         let anthropic = EvalConfiguration.sweepCandidates(for: .anthropic)
         let openAI = EvalConfiguration.sweepCandidates(for: .openai)
         #expect(anthropic.map(\.id) == [
-            "anthropic/claude-haiku-5-5/low/no-thinking", "anthropic/claude-haiku-5-5/low",
+            "anthropic/claude-haiku-5-5/low/no-thinking", "anthropic/claude-haiku-5-5/low", "anthropic/claude-haiku-5-5/medium",
             "anthropic/claude-sonnet-5-5/low", "anthropic/claude-sonnet-5-5/medium",
-            "anthropic/claude-opus-5-5/low", "anthropic/claude-opus-5-5/medium",
+            "anthropic/claude-opus-5-5/low", "anthropic/claude-opus-5-5/medium", "anthropic/claude-fable-5-2/medium",
         ])
         #expect(openAI.map(\.id) == [
-            "openai/gpt-6-luna/none", "openai/gpt-6-luna/low", "openai/gpt-6.1-terra/low",
+            "openai/gpt-6-luna/none", "openai/gpt-6-luna/low", "openai/gpt-6.1-terra/low", "openai/gpt-6.1-terra/medium",
+            "openai/gpt-6.3-astra/low", "openai/gpt-6.3-astra/medium",
             "openai/gpt-6.2-sol/low", "openai/gpt-6.2-sol/medium",
             "openai/gpt-6.2-astra/low", "openai/gpt-6.2-astra/medium",
         ])
@@ -115,6 +118,7 @@ struct RequestBuildingTests {
         #expect(!adaptiveHaiku.selection().thinkingDisabled)
         #expect(adaptiveHaiku.selection().effort == .low)
         #expect(openAI[0].selection().effort == Effort.none)
+        #expect(openAI.filter { $0.preset == .quality }.map(\.id) == ["openai/gpt-6.3-astra/medium"])
     }
 
     @Test

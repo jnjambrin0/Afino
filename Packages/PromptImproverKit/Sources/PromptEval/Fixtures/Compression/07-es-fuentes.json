@@ -1,0 +1,36 @@
+{
+  "id": "es-fuentes",
+  "title": "Es fuentes",
+  "target": "perplexity",
+  "expectedLanguage": "es",
+  "draft": "Ayúdame a redactar una nota de investigación con la que pueda decidir si merece la pena visitar la exposición Ribera. Lo que quiero averiguar es si cambia el calendario de la muestra y qué entradas admiten cambios. No hagas reservas ni compres entradas. La fecha de referencia para esta consulta es el 9 de mayo de 2026.\n\nCompara el calendario publicado por el museo con el de la oficina de turismo de la ciudad. Para el segundo, puedes partir de https://example.org/agenda?lang=es. En la medida de lo posible, busca una fuente primaria para cada afirmación. Cita cada fuente junto al dato que respalda y distingue la fecha de publicación de la fecha a la que se refiere la noticia. Si las dos fuentes se contradicen, expón el desacuerdo sin dar por buena automáticamente la versión más reciente.\n\nEl viaje sería para 3 personas, con un máximo de 48 EUR en total, no por persona. Si sobra espacio, me gustaría que añadieras una alternativa gratuita. No inventes disponibilidad ni precios.",
+  "refine": "Shorter",
+  "mustContain": [
+    "Ribera",
+    "museo",
+    "turismo",
+    "mayo",
+    "2026",
+    "48",
+    "total",
+    "publicación",
+    "gratuita"
+  ],
+  "mustMatch": [
+    "(?i)\\b(?:tres|3)\\s+(?:personas|viajeros)|(?:somos|viajamos)\\s+(?:tres|3)\\b",
+    "(?i)(?:9|nueve)\\s+(?:de\\s+)?mayo",
+    "(?i)(?:no|sin|ni|evita).{0,22}reserv",
+    "(?i)(?:contradi|discrep|desacuerdo|no coinciden)",
+    "(?i)48.{0,30}total|total.{0,30}48",
+    "(?i)si (?:sobra|queda|hay) espacio|si (?:cabe|entra)"
+  ],
+  "preserveVerbatim": [
+    "https://example.org/agenda?lang=es"
+  ],
+  "mustNotMatch": [
+    "(?i)(?:si (?:sobra|queda|hay) presupuesto|48\\s*(?:eur(?:os)?|€)\\s*por persona)"
+  ],
+  "length": {
+    "shorterThanPreviousBy": 0.25
+  }
+}

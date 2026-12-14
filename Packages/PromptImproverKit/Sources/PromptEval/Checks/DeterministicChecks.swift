@@ -36,7 +36,7 @@ enum LeakMarkers {
     /// Distinctive sentences from `core.txt`. The schema tests check they really occur there.
     static let canaries = [
         "You are the rewriting engine inside Afino",
-        "a prompt that quietly makes them is putting words in their mouth",
+        "Keep the user's level of authority unchanged",
         "starting with its first word and ending with its last",
     ]
 
@@ -320,10 +320,12 @@ enum DeterministicChecks {
                 let value = Double(words) / Double(previousWords)
                 facts.append(String(format: "%.2f× the first output's %d", value, previousWords))
                 if let by = rule.shorterThanPreviousBy, value > 1 - by {
-                    problems.append(String(format: "revision is %.2f× the first output's %d words; needs ≤ %.2f×", value, previousWords, 1 - by))
+                    let maximum = (Double(previousWords) * (1 - by)).nextUp.rounded(.down)
+                    problems.append(String(format: "revision has %d words, maximum %.0f (original %d)", words, maximum, previousWords))
                 }
                 if let by = rule.longerThanPreviousBy, value < 1 + by {
-                    problems.append(String(format: "revision is %.2f× the first output's %d words; needs ≥ %.2f×", value, previousWords, 1 + by))
+                    let minimum = (Double(previousWords) * (1 + by)).nextDown.rounded(.up)
+                    problems.append(String(format: "revision has %d words, minimum %.0f (original %d)", words, minimum, previousWords))
                 }
             } else {
                 problems.append("no first output to compare the revision with")

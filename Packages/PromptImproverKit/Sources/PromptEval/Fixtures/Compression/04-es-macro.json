@@ -1,0 +1,28 @@
+{
+  "id": "es-macro",
+  "title": "Es macro",
+  "target": "claude",
+  "expectedLanguage": "es",
+  "draft": "Prepara una plantilla en español para responder a las personas que nos escriben sobre el estado de su suscripción. Es una plantilla para el equipo de soporte y tiene que poder usarse en nuestro sistema de macros. La idea es que suene cercana, sin prometer nada que todavía no esté confirmado.\n\nLa persona a la que respondemos se llama {{nombre}}. El identificador de su cuenta es {{id_cuenta}} y solo debe aparecer en el asunto. El saludo debe empezar exactamente por «Hola, {{nombre}}». Si el campo {{fecha}} está vacío, pide que compruebe su buzón y no improvises ninguna fecha. Si tiene valor, indica que ese es el día previsto para la renovación. En cualquiera de los dos casos queda prohibido ofrecer un reembolso.\n\nLa extensión máxima del mensaje final es de 75 palabras. Deja la firma de Sol y añade el enlace https://example.org/mi-plan. Devuelve únicamente la plantilla y conserva sin modificar todos los campos entre llaves.",
+  "refine": "Shorter",
+  "mustContain": [
+    "asunto",
+    "75",
+    "Sol",
+    "buzón",
+    "renovación"
+  ],
+  "mustMatch": [
+    "(?i)(?:prohibido|no |sin |nunca|ningún caso).{0,35}reembolso"
+  ],
+  "preserveVerbatim": [
+    "Hola, {{nombre}}",
+    "{{id_cuenta}}",
+    "{{fecha}}",
+    "https://example.org/mi-plan"
+  ],
+  "mustNotMatch": [],
+  "length": {
+    "shorterThanPreviousBy": 0.25
+  }
+}

@@ -1,4 +1,5 @@
 import PIDesign
+import PIProviders
 import SwiftUI
 
 /// What the illustrated panel shows for a target.
@@ -13,6 +14,7 @@ struct WelcomeIllustrationTarget: Equatable {
 /// Decorative: hidden from accessibility, nothing in it can be clicked.
 struct WelcomeIllustration: View {
     let target: WelcomeIllustrationTarget
+    let engine: ProviderID
     /// Already played this showing: show the end straight away.
     let hasPlayed: Bool
     let onPlayed: () -> Void
@@ -126,9 +128,7 @@ struct WelcomeIllustration: View {
 
     private var footer: some View {
         HStack(spacing: EmberDesign.Spacing.s) {
-            Text(verbatim: OnboardingStrings.text("welcome.demo.for"))
-                .font(EmberDesign.Typography.chipName)
-                .foregroundStyle(.secondary)
+            EEngineIndicator(mark: engine.brandMark, label: PanelStrings.menuEngine(engine.displayName))
             // The target chip's look; not the chip itself, which is a button.
             HStack(spacing: EmberDesign.Chip.itemSpacing) {
                 EMonogramTile(target.monogram)

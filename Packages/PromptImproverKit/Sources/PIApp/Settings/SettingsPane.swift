@@ -6,6 +6,7 @@ import PIFoundation
 enum SettingsPane: String, CaseIterable, Sendable {
     case general
     case engine
+    case usage
     case instructions
     case shortcuts
     case about
@@ -15,6 +16,7 @@ enum SettingsPane: String, CaseIterable, Sendable {
         switch self {
         case .general: SettingsStrings.text("settings.pane.general")
         case .engine: SettingsStrings.text("settings.pane.engine")
+        case .usage: SettingsStrings.text("settings.pane.usage")
         case .instructions: SettingsStrings.text("settings.pane.instructions")
         case .shortcuts: SettingsStrings.text("settings.pane.shortcuts")
         case .about: SettingsStrings.text("settings.pane.about")
@@ -25,6 +27,7 @@ enum SettingsPane: String, CaseIterable, Sendable {
         switch self {
         case .general: "gearshape"
         case .engine: "cpu"
+        case .usage: "chart.bar"
         case .instructions: "text.quote"
         case .shortcuts: "command"
         case .about: "info.circle"

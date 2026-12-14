@@ -72,13 +72,13 @@ struct HistoryRowFormatterTests {
         #expect(row.title == "write a prompt")
         #expect(row.preview == "You are a game developer")
         #expect(row.time?.hasPrefix("1") == true)
-        #expect(row.monogram == .letters("Cl"))
+        #expect(row.monogram == .brand(.claude))
     }
 
     @Test func theGenericTargetIsASymbolAndAnUnknownOneFallsBack() throws {
         let library = try TargetPackLibrary.bundled()
         #expect(HistoryRowFormatter.row(for: entry(draft: "a", result: "b", target: "generic"), library: library, now: now).monogram == .symbol("circle.dotted"))
-        #expect(HistoryRowFormatter.row(for: entry(draft: "a", result: "b", target: "gone"), library: library, now: now).monogram == .letters("Cl"))
+        #expect(HistoryRowFormatter.row(for: entry(draft: "a", result: "b", target: "gone"), library: library, now: now).monogram == .brand(.claude))
     }
 
     // MARK: Filter and selection

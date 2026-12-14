@@ -80,22 +80,23 @@ let package = Package(
 
         // L1: provider clients, prompt engine, design system
         module("PIProviders", dependsOn: ["PIFoundation"]),
-        tests("PIProvidersTests", for: ["PIProviders", "PIFoundation"], resources: [.copy("Fixtures")]),
+        tests("PIProvidersTests", for: ["PIProviders", "PIFoundation", "PIEvaluationSupport"], resources: [.copy("Fixtures")]),
         module("PIPrompts", dependsOn: ["PIFoundation"], resources: [.copy("Resources")]),
         tests("PIPromptsTests", for: ["PIPrompts", "PIFoundation"]),
-        module("PIDesign", ui: true),
+        module("PIDesign", ui: true, resources: [.copy("Marks")]),
         tests("PIDesignTests", ui: true, for: ["PIDesign"]),
 
         // The evaluation harness: runs the shipped prompt engine and provider clients over a fixture
         // set. Its own tests run offline in `swift test`; the tool itself is run by hand and is
         // never linked into the app.
+        module("PIEvaluationSupport", dependsOn: ["PIProviders"]),
         .executableTarget(
             name: "PromptEval",
-            dependencies: ["PIPrompts", "PIProviders", "PIFoundation"],
+            dependencies: ["PIPrompts", "PIProviders", "PIFoundation", "PIEvaluationSupport"],
             resources: [.copy("Fixtures")],
             swiftSettings: commonSettings
         ),
-        tests("PromptEvalTests", for: ["PromptEval", "PIPrompts", "PIProviders"]),
+        tests("PromptEvalTests", for: ["PromptEval", "PIEvaluationSupport", "PIPrompts", "PIProviders"]),
 
         // L2: application logic
         module("PICore", ui: true, dependsOn: ["PIProviders", "PIPrompts", "PIFoundation"]),

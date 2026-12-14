@@ -91,7 +91,7 @@ struct PanelStringsCatalogTests {
         let lines: [PanelProblemLine] = [
             .invalidKey(nil), .noKey(.anthropic), .noCredit(nil), .modelUnavailable(""), .rateLimited(seconds: 1),
             .rateLimited(seconds: nil), .overloaded(nil), .serverError(nil), .offline, .timeout(seconds: 1), .dropped,
-            .droppedEarly, .secureConnection, .refusal, .truncated, .truncatedEmpty, .emptyOutput, .malformed(nil),
+            .droppedEarly, .secureConnection, .refusal, .truncated, .truncatedEmpty, .emptyOutput, .changedSource, .changedFacts, .malformed(nil),
             .invalidRequest(nil), .permissionDenied(nil), .contextTooLong, .stopped, .generic,
         ]
         for line in lines {

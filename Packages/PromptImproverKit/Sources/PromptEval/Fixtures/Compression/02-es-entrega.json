@@ -1,0 +1,36 @@
+{
+  "id": "es-entrega",
+  "title": "Es entrega",
+  "target": "gpt",
+  "expectedLanguage": "es",
+  "draft": "Redacta para mi equipo un correo que sirva para organizar la entrega del catálogo Bruma. Quiero que sea un correo interno de coordinación y que esté listo para copiar. No envíes el correo por tu cuenta. Es importante que quede claro que esto solo es una propuesta de calendario y que todavía no está aprobada.\n\nEl jueves 12 de marzo Ana prepara las pruebas de color, que son exactamente 24, y las entrega antes de las 17:30, hora de Madrid. La persona responsable de revisarlas es Nil, que debe responder en el hilo del correo original. Si a esa hora falta una prueba, la imprenta debe esperar a que Ana confirme por escrito. Asegúrate de que no se confunda esta instrucción con un permiso para imprimir.\n\nEl límite es de 850 EUR sin IVA. No incluyas en el correo el nombre del cliente. Si hay espacio, puedes mencionar que la reunión de la semana que viene será opcional. En cuanto al formato, prefiero dos párrafos breves y ningún enlace.",
+  "refine": "Shorter",
+  "mustContain": [
+    "Bruma",
+    "jueves",
+    "12",
+    "marzo",
+    "Ana",
+    "24",
+    "17:30",
+    "Madrid",
+    "Nil",
+    "850",
+    "IVA",
+    "imprenta",
+    "cliente"
+  ],
+  "mustMatch": [
+    "(?i)(?:no |sin |evita |ningún ).{0,30}enlac",
+    "(?i)(?:dos|2) párrafos",
+    "(?i)(?:opcional|voluntaria)",
+    "(?i)(?:sin aprobar|no .{0,16}aprob|pendiente de aprob)",
+    "(?i)(?:no .{0,18}env[ií]|sin enviar|sin envío)",
+    "(?i)prefier|prefer|idealmente|a ser posible"
+  ],
+  "preserveVerbatim": [],
+  "mustNotMatch": [],
+  "length": {
+    "shorterThanPreviousBy": 0.25
+  }
+}

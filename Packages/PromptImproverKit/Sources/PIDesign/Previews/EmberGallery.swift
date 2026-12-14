@@ -16,9 +16,9 @@ private enum GalleryTarget: String, CaseIterable, Hashable {
 
     var monogram: EMonogram {
         switch self {
-        case .claude: .letters("Cl")
-        case .gpt: .letters("Gp")
-        case .gemini: .letters("Ge")
+        case .claude: .brand(.claude)
+        case .gpt: .brand(.openai)
+        case .gemini: .brand(.gemini)
         case .generic: .symbol("circle.dotted")
         }
     }
@@ -120,9 +120,7 @@ struct EmberGallery: View {
 
     private func footer(primary: String) -> some View {
         HStack(spacing: EmberDesign.Spacing.s) {
-            Text(verbatim: "For")
-                .font(EmberDesign.Typography.hint)
-                .foregroundStyle(.secondary)
+            EEngineIndicator(mark: .openai, label: "Engine · OpenAI")
             ETargetChip(
                 target.title,
                 monogram: target.monogram,
@@ -185,7 +183,8 @@ struct EmberGallery: View {
                 options: ["Anthropic", "OpenAI"],
                 selection: .constant("Anthropic"),
                 isAvailable: { $0 == "Anthropic" },
-                unavailableHelp: { _ in "Add an OpenAI key first" }
+                unavailableHelp: { _ in "Add an OpenAI key first" },
+                brand: { $0 == "OpenAI" ? .openai : .anthropic }
             ) { $0 }
             HStack(spacing: EmberDesign.Spacing.xs) {
                 EActionChip("Use XML tags", symbol: "plus") {}
@@ -222,7 +221,7 @@ struct EmberGallery: View {
         VStack(alignment: .leading, spacing: EmberDesign.Spacing.m) {
             HStack(spacing: EmberDesign.Spacing.s) {
                 ForEach(GalleryTarget.allCases, id: \.self) { EMonogramTile($0.monogram) }
-                ETargetChip("Gemini", monogram: .letters("Ge"), accessibilityLabel: "Target: Gemini") {}
+                ETargetChip("Gemini", monogram: .brand(.gemini), accessibilityLabel: "Target: Gemini") {}
                 ETargetChip("Any model", monogram: .symbol("circle.dotted"), isDimmed: true, accessibilityLabel: "Target: Any model") {}
             }
             HStack(spacing: EmberDesign.Spacing.m) {
@@ -265,8 +264,8 @@ struct EmberGallery: View {
             EMenuCard(
                 items: [
                     .header(id: "h-target", title: "Target", section: 0),
-                    EMenuItem(id: "cl", title: "Claude", monogram: .letters("Cl"), shortcut: KeyChord(.char("1"), .command), isChecked: true),
-                    EMenuItem(id: "gp", title: "GPT", monogram: .letters("Gp"), shortcut: KeyChord(.char("2"), .command)),
+                    EMenuItem(id: "cl", title: "Claude", monogram: .brand(.claude), shortcut: KeyChord(.char("1"), .command), isChecked: true),
+                    EMenuItem(id: "gp", title: "GPT", monogram: .brand(.openai), shortcut: KeyChord(.char("2"), .command)),
                     EMenuItem(id: "shorter", title: "Shorter", symbol: "text.badge.minus", section: 1),
                     EMenuItem(id: "examples", title: "Add examples", symbol: "text.badge.plus", isEnabled: false, hint: "Finish the run first", section: 1),
                     EMenuItem(id: "delete", title: "Delete from history", symbol: "trash", isDestructive: true, section: 2),

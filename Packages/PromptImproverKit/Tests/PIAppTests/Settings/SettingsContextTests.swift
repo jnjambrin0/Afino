@@ -68,8 +68,8 @@ struct SettingsContextTests {
     }
 
     @Test func thePanesAreInSidebarOrderWithTheirSymbols() {
-        #expect(SettingsPane.allCases == [.general, .engine, .instructions, .shortcuts, .about])
-        #expect(SettingsPane.allCases.map(\.systemImage) == ["gearshape", "cpu", "text.quote", "command", "info.circle"])
+        #expect(SettingsPane.allCases == [.general, .engine, .usage, .instructions, .shortcuts, .about])
+        #expect(SettingsPane.allCases.map(\.systemImage) == ["gearshape", "cpu", "chart.bar", "text.quote", "command", "info.circle"])
         #expect(SettingsPane.allCases.allSatisfy { !$0.title.hasPrefix("settings.") })
     }
 

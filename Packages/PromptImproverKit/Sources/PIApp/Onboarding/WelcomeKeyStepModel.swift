@@ -90,7 +90,12 @@ final class WelcomeKeyStepModel {
     /// wrong): that the key is ready, or that it can wait. Nil while a key is being checked.
     var statusLine: String? {
         switch status {
-        case .ready(let provider): OnboardingStrings.text("welcome.key.ready", provider.displayName)
+        case .ready(let provider):
+            if entry.phase == .unverified {
+                OnboardingStrings.text("welcome.key.pending")
+            } else {
+                OnboardingStrings.text("welcome.key.ready", provider.displayName)
+            }
         case .noKey, .needsAttention: OnboardingStrings.text("welcome.key.later.note")
         case .checking: nil
         }

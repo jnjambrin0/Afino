@@ -25,12 +25,27 @@ struct DefaultTargetOptionsTests {
         #expect(DefaultTargetOptions.title(for: .lastUsed, targets: Self.targets) != "settings.general.defaultTarget.lastUsed")
     }
 
-    @Test func packsKeepTheirMonograms() throws {
+    @Test func packsResolveToTheirBrandOrSystemSymbol() throws {
         let claude = try #require(Self.packs.first { $0.id == "claude" })
-        #expect(TargetSummary(pack: claude).monogram == .letters("Cl"))
+        #expect(TargetSummary(pack: claude).monogram == .brand(.claude))
         let generic = try #require(Self.packs.first { $0.id == "generic" })
         #expect(TargetSummary(pack: generic).monogram == .symbol("circle.dotted"))
         #expect(DefaultTargetOptions.monogram(for: .lastUsed, targets: Self.targets) != nil)
+    }
+
+    @Test func everyShippedProductUsesTheSameMarkAcrossTheApp() throws {
+        let expected: [String: EMonogram] = [
+            "claude": .brand(.claude), "gpt": .brand(.openai),
+            "gemini": .brand(.gemini), "generic": .symbol("circle.dotted"),
+            "codex": .brand(.codex), "claude-code": .brand(.claudeCode),
+            "grok": .brand(.grok), "perplexity": .brand(.perplexity),
+        ]
+        #expect(Set(Self.packs.map(\.id)) == Set(expected.keys))
+        for pack in Self.packs {
+            let mark = try #require(expected[pack.id])
+            #expect(HistoryRowFormatter.monogram(for: pack) == mark)
+            #expect(TargetSummary(pack: pack).monogram == mark)
+        }
     }
 
     @Test func aRemovedPackReadsAsLastUsed() {

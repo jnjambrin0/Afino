@@ -55,8 +55,8 @@ public struct EMenuItem: Identifiable, Equatable, Sendable {
     }
 
     /// A section title row.
-    public static func header(id: String, title: String, section: Int) -> EMenuItem {
-        EMenuItem(id: id, title: title, isEnabled: false, section: section, isHeader: true)
+    public static func header(id: String, title: String, section: Int, brand: EBrandMark? = nil) -> EMenuItem {
+        EMenuItem(id: id, title: title, monogram: brand.map(EMonogram.brand), isEnabled: false, section: section, isHeader: true)
     }
 }
 
@@ -143,7 +143,10 @@ public struct EMenuCard: View {
                                 .padding(.vertical, EmberDesign.Card.menuSectionSpacing)
                         }
                         if item.isHeader {
-                            Text(verbatim: item.title)
+                            HStack(spacing: EmberDesign.Spacing.xs) {
+                                if case .brand(let mark) = item.monogram { EBrandIcon(mark, size: 14) }
+                                Text(verbatim: item.title)
+                            }
                                 .font(EmberDesign.Typography.menuSection)
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, EmberDesign.Spacing.s)

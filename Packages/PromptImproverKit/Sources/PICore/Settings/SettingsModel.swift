@@ -52,6 +52,35 @@ extension ConfigKey where Value == AppearanceSetting {
 public final class SettingsModel {
     @ObservationIgnored private let store: ConfigStore
 
+    private static let extras = ConfigKey("additionalDestinations", default: JSONConfigValue([String]()))
+    private static let questions = ConfigKey("clarifications", default: false)
+    public static let optionalTargets = ["codex", "claude-code", "perplexity", "grok"]
+    public var additionalTargets: [String] {
+        didSet { store.set(JSONConfigValue(additionalTargets), for: Self.extras) }
+    }
+    public var clarificationsEnabled: Bool {
+        didSet { store.set(clarificationsEnabled, for: Self.questions) }
+    }
+
+    public func isVisible(_ id: String) -> Bool {
+        !Self.optionalTargets.contains(id) || additionalTargets.contains(id)
+    }
+
+    public func showTarget(_ id: String, enabled: Bool) {
+        guard Self.optionalTargets.contains(id) else { return }
+        additionalTargets.removeAll { $0 == id }
+        if enabled { additionalTargets.append(id) }
+        else {
+            if lastTargetID == id { lastTargetID = "" }
+            if defaultTarget == .fixed(id: id) { defaultTarget = .lastUsed }
+        }
+        targetsChanged?()
+    }
+
+    @ObservationIgnored var targetsChanged: (() -> Void)?
+    public let usage: UsageStore
+    public var catalog: ModelCatalogStore?
+
     /// Which provider's API rewrites the prompts.
     public var provider: ProviderID {
         didSet { store.set(provider.rawValue, for: .engineProvider) }
@@ -89,8 +118,13 @@ public final class SettingsModel {
 
     /// Whether finished prompts are saved to the history.
     public var historyEnabled: Bool {
-        didSet { store.set(historyEnabled, for: .historyEnabled) }
+        didSet {
+            store.set(historyEnabled, for: .historyEnabled)
+            if oldValue != historyEnabled { historyChanged?() }
+        }
     }
+
+    @ObservationIgnored var historyChanged: (() -> Void)?
 
     /// The app's appearance: follow the system, or always light or dark.
     public var appearance: AppearanceSetting {
@@ -109,6 +143,9 @@ public final class SettingsModel {
 
     public init(store: ConfigStore) {
         self.store = store
+        usage = UsageStore(config: store)
+        additionalTargets = store.value(for: Self.extras).value
+        clarificationsEnabled = store.value(for: Self.questions)
         provider = ProviderID(rawValue: store.value(for: .engineProvider)) ?? .anthropic
         preset = store.value(for: .enginePreset).value
         defaultTarget = store.value(for: .defaultTarget).value
@@ -124,7 +161,7 @@ public final class SettingsModel {
 
     /// The preset resolved for the chosen provider: model, effort and what the model supports.
     public var engineSelection: EngineSelection {
-        ModelCatalog.selection(for: preset, provider: provider)
+        ModelCatalog.selection(for: preset, provider: provider, entries: catalog?.entries(for: provider))
     }
 
     /// What the prompt engine needs to know about the user's standing preferences.

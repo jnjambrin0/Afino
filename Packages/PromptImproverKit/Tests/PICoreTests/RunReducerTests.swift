@@ -43,6 +43,61 @@ struct RunReducerTests {
         #expect(effects == [.copy("Write a haiku about autumn rain."), .recordHistory])
     }
 
+    @Test func copiedAndRecordedResultExcludeEchoedDraftEnvelope() {
+        var state = SessionState(targetID: "claude", draft: "test")
+        _ = RunReducer.reduce(&state, .began(runID: 1, kind: .first, draft: "test", at: date, draftID: "x12y"))
+        _ = RunReducer.reduce(&state, event(.textDelta("<draft id=\"x12y\">\nUse {{name}}\n</draft id=\"x12y\">")))
+        let effects = RunReducer.reduce(&state, event(.finished(.complete, usage: nil)))
+        #expect(effects == [.copy("Use {{name}}"), .recordHistory])
+        #expect(state.shown?.text == "Use {{name}}")
+    }
+
+    @Test(arguments: ["Más corto", "Shorter", "Remove the deadline"])
+    func shorteningKeepsThePaidVersionAndOnlyCopiesAfterReview(instruction: String) {
+        let original = "Please send the invitation by 11:30."
+        let revised = "Send the invitation."
+        var state = running(original)
+        _ = RunReducer.reduce(&state, event(.textDelta(original)))
+        _ = RunReducer.reduce(&state, event(.finished(.complete, usage: nil)))
+        _ = RunReducer.reduce(&state, .began(runID: 2, kind: .refine(instruction: instruction), draft: original, at: date))
+        _ = RunReducer.reduce(&state, event(.textDelta(revised), runID: 2))
+        let effects = RunReducer.reduce(&state, event(.finished(.complete, usage: nil), runID: 2))
+        if instruction == "Remove the deadline" {
+            #expect(effects == [.copy(revised), .recordHistory])
+            #expect(state.versions.count == 2)
+        } else {
+            #expect(effects.isEmpty)
+            #expect(state.phase == .failed(.changedFacts))
+            #expect(state.versions.map(\.text) == [original])
+            #expect(state.displayedText == revised)
+            #expect(RunReducer.reduce(&state, .copyShown) == [.copy(revised)])
+        }
+    }
+
+    @Test func aShortcutCannotDiscardARepeatedSample() {
+        let block = "```swift\nlet x = 1\n```"
+        let original = "Review both:\n" + block + "\n" + block
+        var state = running(original)
+        _ = RunReducer.reduce(&state, event(.textDelta(original)))
+        _ = RunReducer.reduce(&state, event(.finished(.complete, usage: nil)))
+        _ = RunReducer.reduce(&state, .began(runID: 2, kind: .refine(instruction: "Shorter"), draft: original, at: date))
+        _ = RunReducer.reduce(&state, event(.textDelta("Review:\n" + block), runID: 2))
+        #expect(RunReducer.reduce(&state, event(.finished(.complete, usage: nil), runID: 2)).isEmpty)
+        #expect(state.phase == .failed(.changedSource))
+    }
+
+    @Test func missingSourceRequiresReviewBeforeCopying() {
+        var state = running("Explain this\n```swift\nlet x = 1\n```")
+        _ = RunReducer.reduce(&state, event(.textDelta("Explain this code.")))
+        let effects = RunReducer.reduce(&state, event(.finished(.complete, usage: nil)))
+        #expect(effects.isEmpty)
+        #expect(state.phase == .failed(.changedSource))
+        #expect(state.displayedText == "Explain this code.")
+        #expect(state.versions.isEmpty)
+        #expect(!state.isCopied)
+        #expect(RunReducer.reduce(&state, .copyShown) == [.copy("Explain this code.")])
+    }
+
     @Test
     func eventsOfAnotherRunAreIgnored() {
         var state = running(runID: 2)

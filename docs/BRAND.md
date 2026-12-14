@@ -54,6 +54,12 @@ The fill stays the same under Increase Contrast because it already passes AAA; o
 
 ![The icon in the Default, Tinted and Clear appearances on a light desktop, and in Dark, Tinted and Clear on a dark one](images/icon-appearances.png)
 
+## Provider and target marks
+
+The provider precedes the arrow and the target follows it. Anthropic and Claude use distinct symbols. OpenAI and ChatGPT share the blossom. The generic target keeps the dotted system circle. Settings, onboarding, history and the panel share the [product mapping](../Packages/PromptImproverKit/Sources/PIApp/BrandMarks.swift). Marks are decorative beside a text label. Icon-only indicators have an accessible name and a tooltip.
+
+The [local SVGs](../Packages/PromptImproverKit/Sources/PIDesign/Marks) come from [Lobe Icons 1.107.0](https://www.npmjs.com/package/@lobehub/icons-static-svg/v/1.107.0) under the bundled MIT license. Keep the original paths and colors. Use explicit separators for arc flags and coordinates when exporting. CoreSVG can fail on compact web syntax even when NSImage loads the file. The render tests check ink coverage at 14 and 18 points at 1× and 2×. Monochrome assets follow the system foreground. Product names and trademarks belong to their owners.
+
 ## Menu bar glyph
 
 `PromptImprover/Assets.xcassets/ToolbarIcon.imageset/ToolbarIcon.pdf` is a vector PDF with `template-rendering-intent: template` and `preserves-vector-representation: true`, drawn by `generate-icons.swift`.

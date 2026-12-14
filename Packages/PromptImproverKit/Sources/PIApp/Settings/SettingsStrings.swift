@@ -18,6 +18,13 @@ nonisolated enum SettingsStrings {
     nonisolated(unsafe) static var previewLanguage: String?
     #endif
 
+    static var locale: Locale {
+        #if DEBUG
+        if let previewLanguage { return Locale(identifier: previewLanguage) }
+        #endif
+        return Locale.current
+    }
+
     static func text(_ key: String) -> String {
         #if DEBUG
         if let previewLanguage,

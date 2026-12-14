@@ -33,6 +33,11 @@ struct EvalOptions: Sendable, Hashable {
     /// `check` only: the results file to re-check.
     var resultsFile: String?
     var showHelp = false
+    var configurationIDs: Set<String>?
+    enum Study: String { case compression, contrasts }
+    var study: Study?
+    var probeCaches = true
+    var reference: String?
 
     init(mode: EvalMode) {
         self.mode = mode
@@ -41,7 +46,7 @@ struct EvalOptions: Sendable, Hashable {
     static let usage = """
         prompt-eval: quality and latency checks of Afino's prompt engine against the real APIs.
 
-        smoke, full and sweep send real requests and spend your own API credit. Each one first
+        smoke, full, sweep and structured send real requests and spend your own API credit. Each one first
         prints the plan with a rough cost estimate and asks before sending anything (unless
         --yes). list and check send nothing and need no key.
 
@@ -58,12 +63,24 @@ struct EvalOptions: Sendable, Hashable {
                    The ship decision.
           sweep    Every fixture × the candidate configurations, 3 repetitions, judged.
                    Used to choose the preset defaults.
+          structured --provider openai|anthropic --out <new-directory> [--yes]
+                   Test optional questions, refinement and adapting the visible prompt (paid).
+          budget   Show campaign bookings, unresolved reservations and remaining USD.
+          catalog  Print the bundled price and capability data as JSON.
+          verify-catalog <file> <public-key>   Check signature, revision and compatibility.
+          compare <reference.jsonl> <candidate.jsonl> <new-directory> [--live openai|anthropic]
+                   Match saved synthetic runs offline. --live asks before paid blind answer trials.
           list     The fixtures, presets and sweep candidates. Sends nothing.
           check <results.jsonl>
                    Re-runs the deterministic checks over saved outputs and writes a new summary.
                    Sends nothing; only --out applies.
 
         Options:
+          --configs id,id                   exact configuration ids from list for this mode
+          --compression                     full only, fixed revision inputs, no cache probes
+          --contrasts                       full only, scope pairs, no cache probes
+          --no-probes                       omit paid cache probes (incomplete coverage)
+          --reference <directory>           use a local core.txt and Packs for a network run
           --provider anthropic|openai|all   providers to run (default: every one that has a key)
           --fixtures id,id                  only these fixtures (ids from `prompt-eval list`)
           --repetitions N                   repetitions per fixture and configuration
@@ -112,6 +129,20 @@ struct EvalOptions: Sendable, Hashable {
 
         while let argument = rest.next() {
             switch argument {
+            case "--configs":
+                let ids = try value(for: argument).split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+                guard !ids.isEmpty else { throw .usage("--configs requires at least one id.") }
+                options.configurationIDs = Set(ids)
+            case "--compression", "--contrasts":
+                guard mode == .full, options.study == nil else {
+                    throw .usage("Use one study at a time with full")
+                }
+                options.study = argument == "--compression" ? .compression : .contrasts
+                options.probeCaches = false
+            case "--no-probes":
+                options.probeCaches = false
+            case "--reference":
+                options.reference = try value(for: argument)
             case "--provider":
                 let text = try value(for: argument)
                 guard let filter = ProviderFilter(rawValue: text.lowercased()) else {

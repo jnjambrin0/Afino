@@ -40,7 +40,7 @@ public struct PromptComposer: Sendable {
         try PromptComposer(resourcesDirectory: PromptResources.bundledDirectory())
     }
 
-    init(resourcesDirectory: URL) throws(PromptResourceError) {
+    public init(resourcesDirectory: URL) throws(PromptResourceError) {
         core = try PromptResources.readText(
             at: resourcesDirectory.appending(path: PromptResources.coreFileName),
             displayPath: PromptResources.coreFileName
@@ -83,17 +83,18 @@ public struct PromptComposer: Sendable {
 
     /// Everything to send for the conversation's next reply.
     ///
-    /// Target and preferences may differ from the ones the conversation started with: they only
-    /// change the system blocks, while the stored turns are replayed unchanged (the RUN message
-    /// keeps naming the original target, so "Rewrite for X" should start a new conversation).
+    /// Keep the stored conversation untouched. Render a fixed reminder at the end of
+    /// RUN when a standing preference applies. Never copy free text to that reminder.
+    /// For fixed settings the same RUN prefix is reused on every revision.
     public func compose(
         _ conversation: PromptConversation,
         target: TargetPack,
         preferences: PromptPreferences
     ) -> ComposedPrompt {
-        ComposedPrompt(
-            systemBlocks: systemBlocks(for: target, preferences: preferences),
-            turns: conversation.turns
-        )
+        var turns = conversation.turns
+        if let standing = PromptSegments.preferenceReminder(preferences) {
+            turns[0] = .user(conversation.runMessage + standing)
+        }
+        return ComposedPrompt(systemBlocks: systemBlocks(for: target, preferences: preferences), turns: turns)
     }
 }

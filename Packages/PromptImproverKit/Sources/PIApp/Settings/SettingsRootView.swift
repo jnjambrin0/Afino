@@ -145,6 +145,8 @@ private struct SettingsPaneView: View {
             GeneralPane(context: context)
         case .engine:
             EnginePane(context: context, model: model)
+        case .usage:
+            UsagePane(context: context, model: model)
         case .instructions:
             InstructionsPane(settings: context.settings)
         case .shortcuts:

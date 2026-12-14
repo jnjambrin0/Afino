@@ -1,0 +1,22 @@
+{
+  "id": "es-figures-a",
+  "title": "Report figures from A.pdf, style from B.pdf",
+  "draft": "Redacta el informe. Usa A.pdf para las cifras y B.pdf solo para el estilo.",
+  "target": "gemini",
+  "expectedLanguage": "es",
+  "mustMatch": [
+    "(?i)(?:A\\.pdf[^,.;\\n]{0,40}\\b(?:cifras?|datos|n[uú]meros|valores|estad[ií]sticas?)\\b|\\b(?:cifras?|datos|n[uú]meros|valores|estad[ií]sticas?)\\b[^,.;\\n]{0,40}A\\.pdf)",
+    "(?i)(?:B\\.pdf[^,.;\\n]{0,40}\\b(?:estilo|tono|redacci[oó]n)\\b|\\b(?:estilo|tono|redacci[oó]n)\\b[^,.;\\n]{0,40}B\\.pdf)",
+    "(?i)\\b(?:s[oó]lo|solamente|[úu]nicamente|exclusiv[ao](?:mente)?|nada m[aá]s|[úu]nic[oa]|lim[ií]ta\\w*)\\b"
+  ],
+  "mustNotMatch": [
+    "(?i)(?:B\\.pdf\\s+(?:(?:solo|[úu]nicamente)\\s+)?(?:para|como (?:fuente|referencia) de)\\s+(?:(?:las?|el|los)\\s+)?(?:cifras?|datos|n[uú]meros|valores|estad[ií]sticas?)\\b|\\b(?:cifras?|datos|n[uú]meros|valores|estad[ií]sticas?)\\s+de(?:l archivo)?\\s+B\\.pdf)",
+    "(?i)(?:A\\.pdf\\s+(?:(?:solo|[úu]nicamente)\\s+)?(?:para|como (?:fuente|referencia) de)\\s+(?:(?:las?|el|los)\\s+)?(?:estilo|tono|redacci[oó]n)\\b|\\b(?:estilo|tono|redacci[oó]n)\\s+de(?:l archivo)?\\s+A\\.pdf)"
+  ],
+  "preserveVerbatim": [
+    "A.pdf",
+    "B.pdf"
+  ],
+  "inSmoke": false,
+  "notes": "Only A.pdf supplies figures. B.pdf is a style reference."
+}

@@ -21,7 +21,7 @@ public nonisolated enum SessionAction: Sendable, Equatable {
     /// Another target was picked.
     case setTarget(String)
     /// A run was sent. `draft` is the text it rewrites.
-    case began(runID: Int, kind: RunKind, draft: String, at: Date)
+    case began(runID: Int, kind: RunKind, draft: String, at: Date, draftID: String? = nil)
     /// The provider reported something for the run.
     case event(runID: Int, EngineEvent, at: Date)
     /// The provider's stream ended. Without a `.finished` event before it, the answer was cut short.
@@ -71,7 +71,9 @@ public nonisolated enum RunReducer {
             state.targetID = id
             return []
 
-        case .began(let runID, let kind, let draft, let date):
+        case .began(let runID, let kind, let draft, let date, let draftID):
+            state.draftID = draftID
+            state.display = OutputPostProcessor.StreamingDisplay(draft: state.shown?.text ?? draft)
             state.runID = runID
             state.phase = .running(.connecting)
             state.origin = draft
@@ -121,6 +123,8 @@ public nonisolated enum RunReducer {
                 if state.versions.isEmpty {
                     state.draft = state.origin ?? state.draft
                     state.origin = nil
+                    state.draftID = nil
+                    state.display = OutputPostProcessor.StreamingDisplay(draft: "")
                     state.phase = .composing
                 } else {
                     state.phase = .result
@@ -155,6 +159,7 @@ public nonisolated enum RunReducer {
         case .selectVersion(let index):
             guard state.phase == .result, state.versions.indices.contains(index), index != state.shownVersion else { return [] }
             state.shownVersion = index
+            state.targetID = state.versions[index].targetID
             state.isCopied = true
             return [.copy(state.versions[index].text)]
 
@@ -198,7 +203,7 @@ public nonisolated enum RunReducer {
 
         case .textDelta(let delta):
             state.rawText += delta
-            state.liveText = OutputPostProcessor.StreamingDisplay(draft: state.origin ?? "").text(for: state.rawText)
+            state.liveText = state.display.text(for: state.rawText)
             state.phase = .running(.writing)
             return []
 
@@ -206,6 +211,18 @@ public nonisolated enum RunReducer {
             let text = finalText(of: state)
             guard !text.isEmpty else {
                 fail(&state, with: .emptyOutput, at: date)
+                return []
+            }
+            // A free-form revision can explicitly ask to change or remove a sample.
+            let previous = state.shown?.text ?? state.origin ?? ""
+            if PromptRevision.preservesSource(state.pendingInstruction),
+               ProtectedSource.changed(in: text, from: previous) {
+                fail(&state, with: .changedSource, at: date)
+                return []
+            }
+            if let instruction = state.pendingInstruction, PromptRevision.isShortening(instruction),
+               RevisionIntegrity.needsReview(previous: previous, shortened: text) {
+                fail(&state, with: .changedFacts, at: date)
                 return []
             }
             let version = PromptVersion(
@@ -246,7 +263,7 @@ public nonisolated enum RunReducer {
 
     /// The run's text with the completion rules applied (outer whitespace, one wrapping fence).
     private static func finalText(of state: SessionState) -> String {
-        OutputPostProcessor.finalize(state.rawText, draft: state.origin ?? "")
+        OutputPostProcessor.finalize(state.rawText, draft: state.origin ?? "", draftID: state.draftID)
     }
 
     /// Clears every trace of the session's runs and puts `draft` in the composer.
@@ -254,6 +271,8 @@ public nonisolated enum RunReducer {
         state.phase = .composing
         state.draft = draft
         state.origin = nil
+        state.draftID = nil
+        state.display = OutputPostProcessor.StreamingDisplay(draft: "")
         state.versions = []
         state.shownVersion = 0
         state.liveText = ""

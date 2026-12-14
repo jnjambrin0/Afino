@@ -53,7 +53,7 @@ struct ComponentGeometryTests {
 
     @Test
     func targetChipIsATwentyEightPointCapsule() {
-        let chip = size(of: ETargetChip("Claude", monogram: .letters("Cl"), chord: KeyChord(.tab), accessibilityLabel: "Target: Claude") {})
+        let chip = size(of: ETargetChip("Claude", monogram: .brand(.claude), chord: KeyChord(.tab), accessibilityLabel: "Target: Claude") {})
         #expect(chip.height == EmberDesign.Chip.targetHeight)
         #expect(chip.width > chip.height)
     }
@@ -85,8 +85,8 @@ struct ComponentGeometryTests {
     func menuCardRendersCheckedAndMonogramRows() {
         let card = EMenuCard(
             items: [
-                EMenuItem(id: "a", title: "Claude", monogram: .letters("Cl"), isChecked: true),
-                EMenuItem(id: "b", title: "GPT", monogram: .letters("Gp"), section: 1),
+                EMenuItem(id: "a", title: "Claude", monogram: .brand(.claude), isChecked: true),
+                EMenuItem(id: "b", title: "GPT", monogram: .brand(.openai), section: 1),
             ],
             highlightedID: "b",
             onHover: { _ in },

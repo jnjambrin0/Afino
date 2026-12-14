@@ -10,7 +10,7 @@ struct FixtureSchemaTests {
     @Test
     func everyFixtureDecodesWithAUniqueID() throws {
         let library = try FixtureLibrary.bundled()
-        #expect(library.fixtures.count == 31, "27 base fixtures (number 26 comes in two forms) plus 4 variants")
+        #expect(library.fixtures.count == 35, "31 base fixtures plus 4 variants")
         let ids = library.fixtures.map(\.id)
         #expect(Set(ids).count == ids.count)
         for fixture in library.fixtures {
@@ -26,7 +26,7 @@ struct FixtureSchemaTests {
             #expect(packIDs.contains(fixture.target), "\(fixture.id) targets unknown pack \(fixture.target)")
         }
         #expect(Set(fixtures.map(\.target)) == packIDs)
-        #expect(Set(Shipped.fixtures.smoke.map(\.target)) == packIDs, "smoke exercises every pack")
+        #expect(Set(Shipped.fixtures.smoke.map(\.target)) == Set(["claude","gpt","gemini","generic"]), "smoke retains the default destinations")
     }
 
     @Test

@@ -29,6 +29,13 @@ public nonisolated struct HistoryEntry: Codable, Sendable, Identifiable, Equatab
         /// The target this version was written for, when it differs from the entry's (a result
         /// rewritten for another model). `nil` means the entry's `targetID`.
         public var targetID: String?
+        // Optional additions keep entries written by 1.0.2 readable.
+        public var chargeID: UUID?
+        public var parentIndex: Int?
+        public var regenerated: Bool?
+        public var clarified: Bool?
+        public var provider: String?
+        public var model: String?
 
         public init(text: String, instruction: String? = nil, targetID: String? = nil) {
             self.text = text

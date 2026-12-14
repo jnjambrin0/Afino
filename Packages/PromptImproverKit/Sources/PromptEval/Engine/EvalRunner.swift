@@ -72,12 +72,17 @@ struct EvalRunner: Sendable {
         var conversation = engine.composer.startConversation(draft: fixture.draft, target: target)
         record.draftID = conversation.draftID
 
+        let fixed = fixture.fixedRevision ? fixture.refine : nil
+        if let fixed {
+            record.firstOutput = fixture.draft
+            conversation.appendRevision(previousOutput: fixture.draft, instruction: fixed)
+        }
         let first = await turn(conversation, target: target, preferences: preferences, selection: selection,
                                draft: fixture.draft, provider: provider, key: key)
-        record.turns.append(TurnRecord(instruction: nil, measurement: first.measurement))
+        record.turns.append(TurnRecord(instruction: fixed, measurement: first.measurement))
         record.output = first.shown
 
-        if let instruction = fixture.refine, first.measurement.isComplete, !first.shown.isEmpty {
+        if fixed == nil, let instruction = fixture.refine, first.measurement.isComplete, !first.shown.isEmpty {
             // As in ImproveSession.refine(_:), the shown text goes back as the assistant turn.
             conversation.appendRevision(previousOutput: first.shown, instruction: instruction)
             let second = await turn(conversation, target: target, preferences: preferences, selection: selection,
@@ -107,7 +112,7 @@ struct EvalRunner: Sendable {
         let request = EvalRequestBuilder.request(for: conversation, target: target, preferences: preferences,
                                                  selection: selection, composer: engine.composer)
         let collected = await StreamCollector.collect(request, provider: provider, key: key)
-        let processed = OutputPostProcessor.process(collected.rawText, draft: draft)
+        let processed = OutputPostProcessor.process(collected.rawText, draft: draft, draftID: conversation.draftID)
         var measurement = collected.measurement
         measurement.outputCharacters = processed.text.count
         measurement.unwrappedFence = processed.didUnwrapFence
@@ -122,7 +127,8 @@ struct EvalRunner: Sendable {
             draft: fixture.draft,
             target: target,
             preferences: preferences,
-            revision: record.turns.count > 1 ? fixture.refine : nil,
+            revision: record.firstOutput == nil ? nil : fixture.refine,
+            previous: record.firstOutput,
             output: record.output
         )
         let primary = await grade(with: judge.primary, message: message)
@@ -135,7 +141,7 @@ struct EvalRunner: Sendable {
     }
 
     /// One more attempt when the first verdict is unusable: an ungraded run leaves the gate
-    /// incomplete, and the provider client has already retried transient errors.
+    /// incomplete. Each attempt receives a separate reservation in live runs.
     static let judgeAttempts = 2
 
     private func grade(with model: JudgeModel, message: String) async -> JudgeVerdict {
@@ -145,7 +151,12 @@ struct EvalRunner: Sendable {
         }
         var verdict = await RubricJudge.grade(model: model, userMessage: message, provider: provider, key: key)
         for _ in 1..<Self.judgeAttempts where !verdict.isUsable {
+            let previous = verdict.usage.flatMap {
+                CostEstimator.actualCost(model: verdict.servedModel ?? verdict.model, provider: verdict.provider, usage: $0)
+            }
+            let prior = (verdict.priorCharges ?? []) + [previous]
             verdict = await RubricJudge.grade(model: model, userMessage: message, provider: provider, key: key)
+            verdict.priorCharges = prior
         }
         return verdict
     }

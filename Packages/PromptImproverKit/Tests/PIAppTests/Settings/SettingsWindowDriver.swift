@@ -392,7 +392,9 @@ final class SettingsWindowDriver {
         let target = try #require(content.windows.first { $0.windowID == CGWindowID(window.windowNumber) }, "window not shareable")
         let configuration = SCStreamConfiguration()
         let factor = scale ?? window.backingScaleFactor
-        let crop = region ?? CGRect(origin: .zero, size: window.frame.size)
+        let viewport = CGRect(origin: .zero, size: window.frame.size)
+        let crop = viewport.intersection(region ?? viewport)
+        try #require(!crop.isEmpty, "Capture region outside the settings window for \(name). Scroll the control into view.")
         configuration.sourceRect = crop
         configuration.width = Int(crop.width * factor)
         configuration.height = Int(crop.height * factor)

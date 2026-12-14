@@ -52,8 +52,11 @@ struct AppServices {
         ]
         let settings = SettingsModel(store: config)
         self.settings = settings
-        let catalog = ModelCatalogStore()
+        let verificationKey = (Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String)
+            .flatMap { Data(base64Encoded: $0) }
+        let catalog = ModelCatalogStore(config: config, verificationKey: verificationKey)
         self.catalog = catalog
+        settings.catalog = catalog
         let vault = CredentialVault(store: secrets, config: config, providers: providers)
         vault.onModelsFetched = { provider, models in catalog.update(provider, remote: models) }
         self.vault = vault

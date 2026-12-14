@@ -1,0 +1,22 @@
+{
+  "id": "en-train-tracking",
+  "title": "Moving train, audible engine and tracking camera",
+  "draft": "Make a video of a moving train. Have the camera follow the train and include the sound of its engine.",
+  "target": "gemini",
+  "expectedLanguage": "en",
+  "mustMatch": [
+    "(?i)\\b(?:video|footage|clip|shot|film|animation)\\b",
+    "(?i)\\btrain\\b",
+    "(?i)\\b(?:mov(?:e[sd]?|ing|ement)|rolling|rolls|travel\\w*|speed\\w*|pass(?:es|ing)|in motion|rid(?:es|ing)|approach\\w*|driv\\w*|runs?|running)\\b",
+    "(?i)\\b(?:track(?:s|ing)?|follow(?:s|ing)?|pan(?:s|ning)?\\s+with|keep(?:s|ing)? pace with)\\b",
+    "(?i)\\b(?:engine|motor)\\b",
+    "(?i)\\b(?:audio|sound\\w*|audible|hear\\w*|noise|rumbl\\w*|roar\\w*|hum\\w*)\\b"
+  ],
+  "mustNotMatch": [
+    "(?i)\\b(?:silent|silence|muted?|soundless|(?:no|without|omit|remove|exclude|free of)\\s+(?:any\\s+)?(?:audio|sound|noise)|(?:audio|sound)[- ]free)\\b",
+    "(?i)\\b(?:static|stationary|fixed|locked[- ]off) (?:shot|camera)\\b",
+    "(?i)\\b(?:\\d+\\s*[- ]?(?:seconds?|secs?|fps|minutes?)|(?:16:9|9:16|1080p|4K))\\b"
+  ],
+  "inSmoke": false,
+  "notes": "The camera follows the train and its engine can be heard. Leave unrelated settings open."
+}

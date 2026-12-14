@@ -45,12 +45,27 @@ struct SettingsModelTests {
     }
 
     @Test
+    func savedQualityFollowsTheCatalogButAnExplicitAstraStaysPinned() {
+        let store = ConfigStore(defaults: defaults.defaults)
+        let settings = SettingsModel(store: store)
+        settings.provider = .openai
+        settings.preset = .quality
+        #expect(SettingsModel(store: store).engineSelection.model == "gpt-6.3-astra")
+
+        settings.preset = .custom(model: "gpt-6.2-astra", effort: .high)
+        let reloaded = SettingsModel(store: store)
+        #expect(reloaded.preset == settings.preset)
+        #expect(reloaded.engineSelection.model == "gpt-6.2-astra")
+        #expect(reloaded.engineSelection.effort == .high)
+    }
+
+    @Test
     func presetsResolvePerProvider() {
         let settings = SettingsModel(store: ConfigStore(defaults: defaults.defaults))
         settings.preset = .quality
         #expect(settings.engineSelection.model == "claude-opus-5-5")
         settings.provider = .openai
-        #expect(settings.engineSelection.model == "gpt-6.2-astra")
+        #expect(settings.engineSelection.model == "gpt-6.3-astra")
         settings.preset = .fast
         #expect(settings.engineSelection.model == "gpt-6-luna")
     }

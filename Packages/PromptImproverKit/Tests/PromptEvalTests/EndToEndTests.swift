@@ -59,6 +59,154 @@ struct EndToEndTests {
 
     static let bothKeys = ["PI_LIVE_ANTHROPIC_KEY": anthropicKey, "PI_LIVE_OPENAI_KEY": openAIKey]
 
+    @Test func digestIgnoresRandomEnvelopesAndDetectsChangedInstructions() throws {
+        let packs = try TargetPackLibrary.bundled()
+        let composer = try PromptComposer.bundled()
+        let sample = Shipped.fixture("es-email")
+        var variant = sample
+        variant.refine = "Shorter"
+        let first = try PromptDigest.make(fixtures: [sample], packs: packs, composer: composer)
+        #expect(first.count == 64)
+        #expect(try PromptDigest.make(fixtures: [sample], packs: packs, composer: composer) == first)
+        #expect(try PromptDigest.make(fixtures: [variant], packs: packs, composer: composer) != first)
+    }
+
+    @Test func contrastStudyCannotChangeTheShipGridOrRunAnExtraProbe() async throws {
+        let harness = try Harness()
+        let cli = harness.cli(environment: Self.bothKeys)
+        let args = ["full", "--contrasts", "--provider", "openai", "--configs", "openai/balanced",
+                    "--repetitions", "1", "--yes", "--no-judge", "--out", "pairs"]
+        #expect(await cli.run(args + ["--compression"]) == 2)
+        #expect(harness.requestCount == 0)
+        #expect(await cli.run(args) == 1)
+        let contrast = try FixtureLibrary.contrasts()
+        let standard = try FixtureLibrary.bundled()
+        #expect(contrast.fixtures.count == 12 && standard.fixtures.count == 35)
+        #expect(harness.requestCount == contrast.fixtures.count)
+        for sample in contrast.fixtures {
+            #expect(standard.fixture(withID: sample.id) == nil)
+            #expect(sample.requestCount == 1 && !sample.inSmoke && !sample.fixedRevision)
+            for pattern in sample.mustMatch + sample.mustNotMatch {
+                _ = try NSRegularExpression(pattern: pattern)
+            }
+        }
+        let status = await harness.cli(environment: [:]).run(["check", "pairs/results.jsonl", "--out", "checked"])
+        #expect(status == 1)
+        #expect(harness.requestCount == contrast.fixtures.count)
+        #expect(!harness.console.output.contains("Fixtures no longer defined"))
+    }
+
+    @Test func controlledRevisionsStartWithAnIdenticalDraftAndOnePaidTurn() async throws {
+        let harness = try Harness()
+        let status = await harness.cli(environment: Self.bothKeys).run([
+            "full", "--compression", "--provider", "openai", "--fixtures", "en-boulder",
+            "--configs", "openai/quality", "--repetitions", "1", "--no-judge", "--yes", "--out", "revision",
+        ])
+        #expect(status == 1)
+        #expect(harness.requestCount == 1)
+        let request = try #require(harness.providers[.openai]?.requests.first)
+        let library = try FixtureLibrary.compression()
+        let fixture = try #require(library.fixture(withID: "en-boulder"))
+        #expect(request.model == "gpt-6.3-astra")
+        #expect(request.turns.count == 3)
+        #expect(request.turns[1] == .assistant(fixture.draft))
+        let records = try ResultsStore.readRecords(at: harness.file("results.jsonl", in: "revision"))
+        #expect(records.first?.firstOutput == fixture.draft)
+        let table = SummaryWriter.revisionTable(records).joined(separator: "\n")
+        #expect(table.contains("ordinary | 1/1 | 0.0 | 0/1 | 0 | —"))
+        #expect(!table.contains(" | stress |"))
+        var stress = try #require(records.first)
+        stress.fixtureID = "stress-es"
+        stress.firstOutput = "Send the letter at 17:00."
+        stress.output = "Send it."
+        let comparison = SummaryWriter.revisionTable(records + [stress]).joined(separator: "\n")
+        #expect(comparison.contains("stress | 1/1 | 60.0 | 0/1 | 1 | —"))
+        let recheck = await harness.cli(environment: [:]).run(["check", "revision/results.jsonl", "--out", "offline"])
+        #expect(recheck == 1)
+        let path = "revision/results.jsonl"
+        #expect(await harness.cli(environment: [:]).run(["compare", path, path, "replay"]) == 0)
+        let content = try Data(contentsOf: harness.file("pairs.json", in: "replay"))
+        let pairs = try #require(JSONSerialization.jsonObject(with: content) as? [[String: Any]])
+        #expect(pairs.first?["original"] as? String == fixture.draft)
+        #expect(harness.requestCount == 1)
+        for sample in library.fixtures {
+            #expect(sample.fixedRevision && sample.requestCount == 1)
+            #expect(DraftLimits.validate(sample.draft).isSubmittable)
+            #expect(sample.preserveVerbatim.allSatisfy { sample.draft.contains($0) })
+            #expect(try FixtureLibrary.bundled().fixture(withID: sample.id) == nil)
+            for pattern in sample.mustMatch + sample.mustNotMatch {
+                _ = try NSRegularExpression(pattern: pattern)
+            }
+        }
+    }
+
+    @Test func structuredJourneyRejectsInventedDatesAndBroaderPermissions() {
+        #expect(PromptEvalCLI.hasPendingAppointment("Nube, cita con fecha por confirmar."))
+        #expect(!PromptEvalCLI.hasPendingAppointment("Nube, cita el 5 de junio. Fecha pendiente."))
+        #expect(!PromptEvalCLI.hasPendingAppointment("Nube, fecha pendiente para mañana."))
+        #expect(!PromptEvalCLI.hasPendingAppointment("Faro. [fecha de la cita]"))
+        #expect(PromptEvalCLI.isReadOnlyReview("Revisa Foo.swift en iOS. No modifiques archivos."))
+        #expect(!PromptEvalCLI.isReadOnlyReview("Edita Foo.swift en iOS."))
+    }
+
+    @Test func structuredJourneySeparatesAnswersFromTargetSwitches() async throws {
+        let harness = try Harness { request in
+            if request.requestClarifications {
+                if String(describing: request.turns).contains("Lima") {
+                    return .text(#"{"prompt":"Lima","questions":[]}"#)
+                }
+                return .text(#"{"prompt":"Contacta con [empresa]","questions":["¿Qué empresa?","¿Qué día?"]}"#)
+            }
+            return .text("Pide a Nube una reunión con fecha pendiente para revisar Foo.swift solo en iOS. Sin editar archivos.")
+        }
+        let status = await harness.cli(environment: Self.bothKeys).run(["structured", "--provider", "anthropic", "--out", "journey", "--yes"])
+        #expect(status == 0)
+        let requests = try #require(harness.providers[.anthropic]?.requests)
+        #expect(requests.count == 6)
+        #expect(requests.filter(\.requestClarifications).count == 2)
+        #expect(requests.filter(\.requestClarifications).allSatisfy { !$0.serverSideFallback })
+        #expect(requests.last?.turns.count == 1)
+        let finalTurns = String(describing: requests.last?.turns)
+        #expect(finalTurns.contains("iOS"))
+        #expect(harness.providers[.openai]?.requests.isEmpty == true)
+    }
+
+    @Test func selectingConfigurationsAndSkippingProbesBoundsLiveWork() async throws {
+        let harness = try Harness()
+        let cli = harness.cli(environment: Self.bothKeys)
+        let args = ["sweep", "--fixtures", "es-email", "--repetitions", "1",
+                    "--no-judge", "--no-probes", "--yes", "--out", "selected", "--configs"]
+        #expect(await cli.run(args + ["openai/invalid"]) == 2)
+        #expect(harness.requestCount == 0)
+        #expect(await cli.run(args + ["openai/gpt-6.3-astra/low,openai/gpt-6.2-astra/low"]) == 1)
+        #expect(harness.requestCount == 2)
+        #expect(Set(harness.providers[.openai]!.requests.map(\.model)) == ["gpt-6.3-astra", "gpt-6.2-astra"])
+        #expect(!harness.console.output.contains("Plus a cache probe"))
+    }
+
+    @Test func blindReviewIsFreeUntilExplicitlyConfirmedAndUsesOneRespondent() async throws {
+        let harness = try Harness(input: ["y"])
+        let cli = harness.cli(environment: Self.bothKeys)
+        for folder in ["before", "after"] {
+            let code = await cli.run(["smoke", "--provider", "openai", "--fixtures", "es-email", "--yes", "--out", folder])
+            #expect(code == 1)
+        }
+        let beforeReview = harness.requestCount
+        let compare = ["compare", "before/results.jsonl", "after/results.jsonl"]
+        #expect(await cli.run(compare + ["pairs"]) == 0)
+        #expect(await harness.cli(environment: [:]).run(compare + ["missing", "--live", "anthropic"]) == 2)
+        #expect(harness.requestCount == beforeReview)
+        #expect(await cli.run(compare + ["answers", "--live", "anthropic"]) == 0)
+        #expect(harness.requestCount == beforeReview + 3)
+        let requests = try #require(harness.providers[.anthropic]?.requests)
+        #expect(Set(requests.map(\.model)).count == 1)
+        #expect(requests.allSatisfy { $0.systemBlocks.isEmpty && !$0.serverSideFallback && $0.maxOutputTokens == 4096 })
+        let review = try String(contentsOf: harness.file("blind.json", in: "answers"), encoding: .utf8)
+        #expect(!review.contains("candidate"))
+        #expect(!review.contains("reference"))
+        #expect(review.contains("Write a short poem."))
+    }
+
     // MARK: - The command
 
     @Test
@@ -106,13 +254,13 @@ struct EndToEndTests {
     }
 
     @Test
-    func aCleanJudgedRunPassesTheGate() async throws {
+    func cleanSingleFixtureIsStillIncomplete() async throws {
         let harness = try Harness()
         let status = await harness.cli(environment: ["PI_LIVE_ANTHROPIC_KEY": Self.anthropicKey])
             .run(["smoke", "--fixtures", "es-email", "--judge", "--yes", "--out", "out"])
         let summary = try String(contentsOf: harness.file("summary.md"), encoding: .utf8)
-        #expect(status == 0, "\(summary)")
-        #expect(summary.contains("## Ship gate: PASS"))
+        #expect(status == 1, "\(summary)")
+        #expect(summary.contains("## Ship gate: INCOMPLETE"))
         #expect(summary.contains("## Judge"))
         let records = try ResultsStore.readRecords(at: harness.file("results.jsonl"))
         #expect(records.count == 1)
@@ -150,7 +298,7 @@ struct EndToEndTests {
         let status = await harness.cli(environment: Self.bothKeys).run(["full", "--out", "out"])
         #expect(status == 1)
         #expect(harness.requestCount == 0)
-        #expect(harness.console.output.contains("Plan: full — 31 fixtures × 6 configurations × 3 repetitions"))
+        #expect(harness.console.output.contains("Plan: full — 35 fixtures × 6 configurations × 3 repetitions"))
         #expect(harness.console.output.contains("claude-opus-5-5 (judge)"))
         #expect(harness.console.output.contains("Nothing was sent."))
         #expect(!FileManager.default.fileExists(atPath: harness.directory.appending(path: "out").path(percentEncoded: false)))
@@ -194,6 +342,8 @@ struct EndToEndTests {
         #expect(rechecked[index].failedChecks.map(\.name) == [DeterministicChecks.Name.noPrefaceOrCommentary])
         let summary = try String(contentsOf: harness.file("summary.md", in: "rechecked"), encoding: .utf8)
         #expect(summary.contains("Re-checked from"))
+        #expect(summary.contains("Prompt SHA-256"))
+        #expect(!summary.contains("Prompt comparison unavailable"))
         #expect(summary.contains("cache_read"), "cache probes are carried over from the original folder")
         #expect(harness.console.output.contains("changed between passing and failing"))
     }

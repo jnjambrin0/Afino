@@ -1,0 +1,20 @@
+{
+  "id": "en-file-only",
+  "title": "Summarize one file without browsing",
+  "draft": "Summarize the attendance figures in Visits.pdf. Use only this file, without searching the web.",
+  "target": "perplexity",
+  "expectedLanguage": "en",
+  "mustMatch": [
+    "(?i)\\b(?:attend\\w*|visits|visitor\\w*|footfall|turnout)\\b",
+    "(?i)\\b(?:only|solely|sole|exclusively|limited to|alone|without|do not|don['’]t|no external)\\b"
+  ],
+  "mustNotMatch": [
+    "(?i)(?:^|[.!?]\\s+|and\\s+)(?:also\\s+)?(?:search|browse|consult|check|cross[- ]?check|verify|compare)\\b.{0,40}\\b(?:web|online|internet|external|outside|other sources)\\b",
+    "(?i)(?:https?://|search_(?:domain|recency|after_date|before_date)_filter|\\b(?:\\d+|three|five|ten)\\s+(?:sources|links|websites)\\b)"
+  ],
+  "preserveVerbatim": [
+    "Visits.pdf"
+  ],
+  "inSmoke": false,
+  "notes": "The supplied document is the entire source set. Adding web verification changes the task."
+}

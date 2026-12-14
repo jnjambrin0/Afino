@@ -29,6 +29,8 @@ enum OpenAIRequest {
         var store = false
         var maxOutputTokens: Int
         var reasoning: Reasoning?
+        struct TextFormat: Encodable, Equatable { var format: ClarificationFormat }
+        var text: TextFormat?
         var input: [Item]
     }
 
@@ -61,13 +63,23 @@ enum OpenAIRequest {
             model: model,
             maxOutputTokens: max(1, request.maxOutputTokens),
             reasoning: request.effort.map { Body.Reasoning(effort: $0.rawValue) },
+            text: request.requestClarifications ? Body.TextFormat(format: ClarificationFormat(name: "improvement", strict: true)) : nil,
             input: input
         )
     }
 
     static func encode(_ body: Body) throws(EngineFailure) -> Data {
         let encoder = JSONEncoder()
-        encoder.keyEncodingStrategy = .convertToSnakeCase
+        encoder.keyEncodingStrategy = .custom { path in
+            let key = path.last!
+            switch key.stringValue {
+            case "maxOutputTokens": return WireKey("max_output_tokens")
+            case "maxTokens": return WireKey("max_tokens")
+            case "cacheControl": return WireKey("cache_control")
+            case "outputConfig": return WireKey("output_config")
+            default: return key
+            }
+        }
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         do {
             return try encoder.encode(body)

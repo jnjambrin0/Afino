@@ -14,6 +14,7 @@ load_release_state
 
 require_var RELEASE_BUILD_VERSION
 require_var RELEASE_SHORT_VERSION
+require_var RELEASE_DMG_PATH
 
 resolve_sparkle_bin
 
@@ -121,5 +122,9 @@ PY
 
 "$SCRIPT_DIR/00_validate_invariants.sh" --require-current-in-appcast
 
+dmg_digest="$(file_digest "$RELEASE_DMG_PATH")"
+appcast_digest="$(file_digest "$appcast_path")"
+write_release_state RELEASE_DMG_SHA256 "$dmg_digest"
+write_release_state RELEASE_APPCAST_SHA256 "$appcast_digest"
 write_release_state RELEASE_APPCAST_PATH "$appcast_path"
 log "Signed appcast generated: $appcast_path"

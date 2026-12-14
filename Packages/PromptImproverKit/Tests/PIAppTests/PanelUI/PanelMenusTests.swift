@@ -18,7 +18,7 @@ struct PanelMenusTests {
         context.usableProviders = [.anthropic]
         let entries = PanelMenus.actions(context)
         #expect(ids(context) == [
-            "copy", "copyAndClose", "regenerate",
+            "copy", "copyAndClose", "cost", "regenerate", "compare",
             "refine.shorter", "refine.detailed", "refine.examples",
             "editOriginal", "toggleOriginal", "newPrompt",
             "engine.anthropic.quality", "engine.anthropic.balanced", "engine.anthropic.fast",
@@ -44,6 +44,8 @@ struct PanelMenusTests {
         let checked = entries.filter(\.item.isChecked).map(\.id)
         #expect(checked == ["engine.openai.fast"])
         #expect(entries.contains { $0.item.isHeader && $0.id == "engine.anthropic" })
+        #expect(entries.first { $0.id == "engine.anthropic" }?.item.monogram == .brand(.anthropic))
+        #expect(entries.first { $0.id == "engine.openai" }?.item.monogram == .brand(.openai))
         #expect(entries.first { $0.id == "engine.anthropic.quality" }?.action == .engine(.anthropic, .quality))
     }
 
@@ -109,7 +111,7 @@ struct PanelMenusTests {
         #expect(rows.map(\.id) == library.packs.map { "target.\($0.id)" })
         #expect(rows.filter(\.item.isChecked).map(\.id) == ["target.gpt"])
         #expect(rows.first?.item.shortcut == KeyChord(.char("1"), .command))
-        #expect(rows.last?.item.title == PanelStrings.anyModel)
+        #expect(rows.first { $0.id == "target.generic" }?.item.title == PanelStrings.anyModel)
         #expect(PanelMenus.selectableIDs(entries) == rows.map(\.id))
     }
 

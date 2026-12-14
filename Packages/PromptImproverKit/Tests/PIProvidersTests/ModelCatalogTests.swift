@@ -9,7 +9,7 @@ struct ModelCatalogTests {
         (.quality, .anthropic, "claude-opus-5-5", .medium, false, true),
         (.fast, .openai, "gpt-6-luna", Effort.none, false, false),
         (.balanced, .openai, "gpt-6.2-sol", .low, false, false),
-        (.quality, .openai, "gpt-6.2-astra", .medium, false, false),
+        (.quality, .openai, "gpt-6.3-astra", .medium, false, false),
     ])
     func presetsResolveAsTabled(_ preset: EnginePreset, _ provider: ProviderID, _ model: String, _ effort: Effort, _ thinkingDisabled: Bool, _ fallback: Bool) {
         let selection = ModelCatalog.selection(for: preset, provider: provider)
@@ -20,6 +20,7 @@ struct ModelCatalogTests {
     }
 
     @Test func balancedIsTheDefault() {
+        #expect(ModelCatalog.capabilities(for: "claude-haiku-5-5", provider: .anthropic).maxOutputTokens == 128_000)
         #expect(EnginePreset.default == .balanced)
     }
 
@@ -40,7 +41,7 @@ struct ModelCatalogTests {
     @Test func aCustomUnknownModelIsConservative() {
         let selection = ModelCatalog.selection(for: .custom(model: " claude-opus-4-8 ", effort: .high), provider: .anthropic)
         #expect(selection.model == "claude-opus-4-8")
-        #expect(selection.effort == .high)
+        #expect(selection.effort == nil)
         #expect(!selection.serverSideFallback)
         #expect(!selection.thinkingDisabled)
         #expect(selection.capabilities == .conservative)
@@ -84,9 +85,19 @@ struct ModelCatalogTests {
         #expect(merged[5].displayName == "claude-mystery")
     }
 
+    @Test func accountRestrictionsNarrowKnownCapabilities() {
+        let remote = RemoteModel(id: "claude-haiku-5-5", maxOutputTokens: 4096,
+                                 supportedEfforts: [], supportsThinkingDisabled: false)
+        let entries = ModelCatalog.merge(remote: [remote], provider: .anthropic)
+        let choice = ModelCatalog.selection(for: .fast, provider: .anthropic, entries: entries)
+        #expect(!choice.thinkingDisabled)
+        #expect(choice.effort == nil)
+        #expect(choice.capabilities.maxOutputTokens == 4096)
+    }
+
     @Test func mergeWithAnEmptyListMarksEveryCuratedModelUnavailable() {
         let merged = ModelCatalog.merge(remote: [], provider: .openai)
-        #expect(merged.map(\.model) == ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"])
+        #expect(merged.map(\.model) == ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"])
         #expect(merged.allSatisfy { !$0.isAvailable })
     }
 

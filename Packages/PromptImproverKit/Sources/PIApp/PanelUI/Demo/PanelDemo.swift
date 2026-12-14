@@ -6,12 +6,18 @@ import PIFoundation
 import PIPrompts
 import PIProviders
 
+/// Screenshots should never replace a person's clipboard.
+private final class ScreenshotClipboard: ClipboardWriting {
+    func write(_ text: String) {}
+}
+
 /// The panel demo, for Debug builds only: the panel runs against a scripted engine, so every state
 /// (streaming, each failure, the add-a-key card, the history) can be seen and captured without an
 /// API key, a network or a keyboard. Pass the flags as launch arguments, for example
 /// `scripts/run.sh --demo-engine --demo-open --demo-draft "a snake game" --demo-submit`.
 ///
 /// Any of these turns the demo on:
+/// - `--demo-questions`: enable the grouped questions sheet with two sample fields.
 /// - `--demo-engine`: a canned multi-paragraph prompt streams in after a short "thinking" pause.
 /// - `--demo-fail <case>`: the first run fails that way (later runs succeed, so Try Again works).
 ///   Cases: `invalidKey missingKey billing modelNotFound rateLimited rateLimitedNow overloaded
@@ -57,6 +63,7 @@ struct PanelDemo {
         defaults.removePersistentDomain(forName: Self.suiteName)
         let config = ConfigStore(defaults: defaults)
         settings = SettingsModel(store: config)
+        settings.clarificationsEnabled = arguments.contains("--demo-questions")
         let retries = arguments.contains("--demo-retry")
         let providers: [ProviderID: any PromptEngineProvider] = Dictionary(uniqueKeysWithValues: ProviderID.allCases.map {
             ($0, DemoEngineProvider(id: $0, failure: failure, retriesFirst: retries) as any PromptEngineProvider)
@@ -73,7 +80,7 @@ struct PanelDemo {
             library: library,
             composer: composer,
             providers: providers,
-            clipboard: SystemClipboard(),
+            clipboard: arguments.contains("--demo-no-clipboard") ? ScreenshotClipboard() : SystemClipboard(),
             history: history)
         let session = session
         let history = history
@@ -249,7 +256,13 @@ nonisolated final class DemoEngineProvider: PromptEngineProvider, @unchecked Sen
         let failure = run == 1 ? failure : nil
         let retries = run == 1 && retriesFirst
         let isRevision = request.turns.count > 1
-        let text = isRevision ? DemoScript.revision : DemoScript.prompt
+        let text: String
+        if request.requestClarifications {
+            let response = ["prompt": DemoScript.prompt, "questions": ["Who will play?", "Where will they play?"]] as [String: Any]
+            text = String(decoding: (try? JSONSerialization.data(withJSONObject: response)) ?? Data(), as: UTF8.self)
+        } else {
+            text = isRevision ? DemoScript.revision : DemoScript.prompt
+        }
         let provider = id
         let model = request.model
         return AsyncThrowingStream { continuation in
@@ -290,7 +303,8 @@ nonisolated final class DemoEngineProvider: PromptEngineProvider, @unchecked Sen
                         }
                         try await Task.sleep(for: .milliseconds(24))
                     }
-                    continuation.yield(.finished(.complete, usage: nil))
+                    // Synthetic counters let the demo exercise the cost breakdown.
+                    continuation.yield(.finished(.complete, usage: TokenUsage(inputTokens: 1000, outputTokens: isRevision ? 200 : 600)))
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)
@@ -331,11 +345,11 @@ nonisolated enum DemoScript {
         """
 
     static let revision = """
-        You are a front-end developer. Build a single-file HTML Snake game on a <canvas> with no dependencies: arrow keys or WASD steer, food makes the snake grow, walls and the tail end the game.
+        As a senior front-end developer, build a dependency-free single-file HTML Snake game. Keep the 20 × 20 <canvas> grid crisp on Retina displays. Use a calm dark palette, one food accent colour and no sound. Separate state, rendering and input into readable modules.
 
-        Show the score and the best score (localStorage). Space pauses, Enter restarts. Calm dark palette, one accent colour.
+        Arrows or WASD steer. Food grows the snake, increasing speed slightly every five pieces. Wall or tail collisions end play. Space pauses, Enter restarts after losing. Show current score and best score (localStorage).
 
-        Reply with the HTML file only.
+        Return the complete HTML file, then two sentences on changing speed and grid size.
         """
 
     /// Small, uneven chunks, like a model's deltas.

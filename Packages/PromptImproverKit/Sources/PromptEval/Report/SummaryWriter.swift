@@ -1,4 +1,5 @@
 import Foundation
+import PIPrompts
 
 /// Everything `summary.md` is written from.
 struct SummaryInput: Sendable {
@@ -31,8 +32,14 @@ enum SummaryWriter {
         out.append(facts.joined(separator: " · "))
         out.append("")
 
+        if let digest = info.promptDigest {
+            out += ["Prompt SHA-256: \(digest)", ""]
+        }
         out += gateSection(input.gate)
         out += configurationTable(input.stats)
+        if info.mode == EvalOptions.Study.compression.rawValue {
+            out += revisionTable(input.records)
+        }
         out += judgeTable(input.stats)
         out += configurationChecksTable(input.configurationChecks, configurations: info.configurations)
         if info.mode == EvalMode.sweep.rawValue {
@@ -78,10 +85,57 @@ enum SummaryWriter {
         out.append("| Configuration | Model | Runs | Deterministic pass | Judge mean | First text p50 / p90 | Total p50 / p90 | Short p50 first / total | Retries | Cost (engine + judge) |")
         out.append("|---|---|---|---|---|---|---|---|---|---|")
         for stat in stats {
+            let pending = stat.missingCosts == 0 ? "" : " (incomplete, \(stat.missingCosts) unknown)"
             let cost = [stat.engineCost, stat.judgeCost].compactMap(\.self)
-            out.append("| \(stat.configuration.id) | \(stat.configuration.label) | \(stat.runs) | \(rate(stat.deterministicPassRate)) | \(number(stat.meanOverall)) | \(seconds(stat.firstText, 0.5)) / \(seconds(stat.firstText, 0.9)) | \(seconds(stat.total, 0.5)) / \(seconds(stat.total, 0.9)) | \(seconds(stat.shortFirstText, 0.5)) / \(seconds(stat.shortTotal, 0.5)) | \(stat.retries) | \(cost.isEmpty ? "n/a" : CostEstimator.format(cost.reduce(0, +))) |")
+            out.append("| \(stat.configuration.id) | \(stat.configuration.label) | \(stat.runs) | \(rate(stat.deterministicPassRate)) | \(number(stat.meanOverall)) | \(seconds(stat.firstText, 0.5)) / \(seconds(stat.firstText, 0.9)) | \(seconds(stat.total, 0.5)) / \(seconds(stat.total, 0.9)) | \(seconds(stat.shortFirstText, 0.5)) / \(seconds(stat.shortTotal, 0.5)) | \(stat.retries) | \(cost.isEmpty ? "n/a" : CostEstimator.format(cost.reduce(0, +)))\(pending) |")
         }
         out.append("")
+        return out
+    }
+
+    /// Recompute the panel's review decision offline. Do not mix the deliberately
+    /// repetitive stress inputs into ordinary editing results or change ship gates.
+    static func revisionTable(_ records: [RunRecord]) -> [String] {
+        var out = [
+            "## Shortening", "",
+            "| Configuration | Set | Complete | Median words removed (%) | All checks | Local review | Losses flagged / graded losses | Checks + no alert + faithful grade |",
+            "|---|---|---|---|---|---|---|---|",
+        ]
+        let byModel = Dictionary(grouping: records, by: { $0.configuration.id })
+        for id in byModel.keys.sorted() {
+            for stress in [false, true] {
+                let rows = byModel[id, default: []].filter { $0.fixtureID.hasPrefix("stress-") == stress }
+                guard !rows.isEmpty else { continue }
+                var reductions: [Double] = []
+                var review = 0, passed = 0, faithful = 0, graded = 0
+                var losses = 0, flaggedLosses = 0
+                for row in rows {
+                    guard row.completionFailure == nil, !row.output.isEmpty, let previous = row.firstOutput else { continue }
+                    let count = TextAnalysis.wordCount(previous)
+                    guard count > 0 else { continue }
+                    reductions.append(100 * (1 - Double(TextAnalysis.wordCount(row.output)) / Double(count)))
+                    let flagged = ProtectedSource.changed(in: row.output, from: previous)
+                        || RevisionIntegrity.needsReview(previous: previous, shortened: row.output)
+                    if flagged { review += 1 }
+                    if row.deterministicPassed { passed += 1 }
+                    guard let verdict = row.judge?.primary, verdict.isUsable else { continue }
+                    graded += 1
+                    if verdict.criteria["nothing_lost"]?.passed == false {
+                        losses += 1
+                        if flagged { flaggedLosses += 1 }
+                    }
+                    if row.deterministicPassed && !flagged &&
+                        ["intent_preserved", "nothing_invented", "nothing_lost"].allSatisfy({ verdict.criteria[$0]?.passed == true }) {
+                        faithful += 1
+                    }
+                }
+                let median = Statistics.percentile(reductions, 0.5).map { String(format: "%.1f", $0) } ?? "—"
+                let coverage = losses == 0 ? "—" : "\(flaggedLosses)/\(losses)"
+                let score = graded == 0 ? "—" : "\(faithful)/\(graded)"
+                out.append("| \(id) | \(stress ? "stress" : "ordinary") | \(reductions.count)/\(rows.count) | \(median) | \(passed)/\(rows.count) | \(review) | \(coverage) | \(score) |")
+            }
+        }
+        out += ["", "Median reduction excludes incomplete results. Local review counts current clipboard warnings. Loss coverage counts warnings on outputs where the primary judge reported lost information. A warning can concern a different detail. The last column requires all checks, no warning and a primary grade preserving intent without additions or losses. Its denominator is graded outputs. Neither heuristic nor grade guarantees equivalence.", ""]
         return out
     }
 
@@ -132,7 +186,7 @@ enum SummaryWriter {
             let fits = PresetTier.allCases.map { tier in
                 GateStatus.combined(ShipGate.criteria(stat, configurationChecks: configurationChecks, tier: tier).map(\.status)).label
             }
-            let perRun = stat.engineCost.map { $0 / Double(max(1, stat.runs)) }
+            let perRun = stat.missingCosts == 0 ? stat.engineCost.map { $0 / Double(max(1, stat.runs)) } : nil
             out.append("| \(stat.configuration.id) | \(stat.configuration.preset?.rawValue ?? "—") | \(fits.joined(separator: " | ")) | \(number(stat.meanOverall)) | \(seconds(stat.shortFirstText, 0.5)) / \(seconds(stat.shortTotal, 0.5)) | \(perRun.map { String(format: "$%.4f", $0) } ?? "n/a") |")
         }
         out.append("")

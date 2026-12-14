@@ -64,7 +64,7 @@ struct Fixture: Sendable, Hashable, Identifiable {
     var variantOf: String?
     /// What the person typed, exactly.
     var draft: String
-    /// A target pack id: `claude`, `gpt`, `gemini` or `generic`.
+    /// A bundled target pack id, including optional destinations.
     var target: String
     /// BCP-47 language of a good output (`en`, `es`), or `und` to skip the language check.
     var expectedLanguage: String
@@ -97,6 +97,8 @@ struct Fixture: Sendable, Hashable, Identifiable {
     /// Why the fixture exists and what a good output does. For people reading the fixture; no
     /// check uses it.
     var notes: String?
+    /// A controlled revision of the identical supplied prompt across engines.
+    var fixedRevision = false
 
     init(
         id: String,
@@ -161,7 +163,7 @@ struct Fixture: Sendable, Hashable, Identifiable {
     static let shortDraftCharacters = 280
 
     /// Number of requests one run of this fixture sends.
-    var requestCount: Int { refine == nil ? 1 : 2 }
+    var requestCount: Int { refine == nil || fixedRevision ? 1 : 2 }
 }
 
 extension Fixture: Codable {

@@ -162,6 +162,7 @@ struct SettingsFooter: View {
 /// One row: a title with an optional one-line subtitle, and the control on the trailing edge.
 struct SettingsRow<Accessory: View>: View {
     let title: String
+    var mark: EMonogram?
     var subtitle: String?
     var compact = false
     @ViewBuilder var accessory: Accessory
@@ -170,6 +171,7 @@ struct SettingsRow<Accessory: View>: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: EmberDesign.Spacing.m) {
+            if let mark { EMonogramTile(mark) }
             VStack(alignment: .leading, spacing: EmberDesign.Spacing.xxs) {
                 Text(verbatim: title)
                     .font(.body)
@@ -198,11 +200,12 @@ extension SettingsRow where Accessory == EmptyView {
 /// A row whose control is a switch. The title is the switch's accessibility label.
 struct SettingsToggleRow: View {
     let title: String
+    var mark: EMonogram?
     var subtitle: String?
     @Binding var isOn: Bool
 
     var body: some View {
-        SettingsRow(title: title, subtitle: subtitle) {
+        SettingsRow(title: title, mark: mark, subtitle: subtitle) {
             Toggle(isOn: $isOn) { Text(verbatim: title) }
                 .labelsHidden()
                 .toggleStyle(.ember)

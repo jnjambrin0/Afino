@@ -18,6 +18,7 @@ struct GeneralPane: View {
         SettingsPaneContainer(SettingsPane.general.title) {
             launcherSection
             promptsSection
+            destinationsSection
             appearanceSection
             privacySection
         }
@@ -77,21 +78,41 @@ struct GeneralPane: View {
 
     // MARK: Prompts
 
+    private var visibleTargets: [TargetSummary] {
+        context.targets.filter { settings.isVisible($0.id) }
+    }
+
+    private var destinationsSection: some View {
+        SettingsSection(SettingsStrings.text("settings.destinations"), footer: SettingsStrings.text("settings.destinations.help")) {
+            ForEach(context.targets.filter { SettingsModel.optionalTargets.contains($0.id) }, id: \.id) { target in
+                SettingsToggleRow(title: target.name, mark: target.monogram, isOn: Binding(
+                    get: { settings.isVisible(target.id) },
+                    set: { settings.showTarget(target.id, enabled: $0) }
+                ))
+            }
+        }
+    }
+
     private var promptsSection: some View {
         SettingsSection(SettingsStrings.text("settings.general.prompts.section")) {
             SettingsRow(title: SettingsStrings.text("settings.general.defaultTarget.title")) {
                 ESelect(
                     SettingsStrings.text("settings.general.defaultTarget.title"),
-                    options: DefaultTargetOptions.options(targets: context.targets),
+                    options: DefaultTargetOptions.options(targets: visibleTargets),
                     selection: Binding(
-                        get: { DefaultTargetOptions.selection(for: settings.defaultTarget, targets: context.targets) },
+                        get: { DefaultTargetOptions.selection(for: settings.defaultTarget, targets: visibleTargets) },
                         set: { settings.defaultTarget = $0 }
                     ),
                     minWidth: SettingsLayout.selectMinWidth,
-                    monogram: { DefaultTargetOptions.monogram(for: $0, targets: context.targets) },
-                    title: { DefaultTargetOptions.title(for: $0, targets: context.targets) }
+                    monogram: { DefaultTargetOptions.monogram(for: $0, targets: visibleTargets) },
+                    title: { DefaultTargetOptions.title(for: $0, targets: visibleTargets) }
                 )
             }
+            SettingsToggleRow(
+                title: SettingsStrings.text("settings.questions"),
+                subtitle: SettingsStrings.text("settings.questions.help"),
+                isOn: Binding(get: { settings.clarificationsEnabled }, set: { settings.clarificationsEnabled = $0 })
+            )
             SettingsRow(title: SettingsStrings.text("settings.general.language.title")) {
                 ESelect(
                     SettingsStrings.text("settings.general.language.title"),

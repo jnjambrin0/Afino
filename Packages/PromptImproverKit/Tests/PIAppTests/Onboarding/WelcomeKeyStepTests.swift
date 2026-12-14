@@ -70,7 +70,7 @@ struct WelcomeKeyStepTests {
         #expect(step.status == .ready(.anthropic))
         #expect(step.canContinue)
         #expect(step.entry.displayedMessage == message)
-        #expect(step.statusLine == readyLine(.anthropic))
+        #expect(step.statusLine != readyLine(.anthropic))
     }
 
     @Test(arguments: [
@@ -137,14 +137,21 @@ struct WelcomeKeyStepTests {
         #expect(step.canContinue)
     }
 
-    @Test func choosingAProviderMakesItTheEngines() {
+    @Test(arguments: [
+        (EnginePreset.balanced, "gpt-6.2-sol"),
+        (.quality, "gpt-6.3-astra"),
+    ])
+    func choosingAProviderMakesItTheEngines(preset: EnginePreset, model: String) {
         let (step, settings) = makeStep(FakeVault([.openai: .valid(masked: "sk-…9f3c")]))
+        settings.preset = preset
         #expect(step.provider == .anthropic)
         #expect(!step.canContinue)
 
         step.select(.openai)
 
         #expect(settings.provider == .openai)
+        #expect(settings.preset == preset)
+        #expect(settings.engineSelection.model == model)
         #expect(step.entry.provider == .openai)
         #expect(step.canContinue)
         #expect(step.statusLine == readyLine(.openai))

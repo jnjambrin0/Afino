@@ -67,6 +67,15 @@ public final class CredentialVault {
     @ObservationIgnored private let config: ConfigStore
     @ObservationIgnored private let providers: [ProviderID: any PromptEngineProvider]
     @ObservationIgnored private var cache: [ProviderID: APIKey] = [:]
+    @ObservationIgnored private var checks: [ProviderID: UUID] = [:]
+    public private(set) var lastSuccessfulModel: [ProviderID: String] = [:]
+
+    public func confirmedUse(_ provider: ProviderID, model: String, key: APIKey) {
+        guard cache[provider]?.rawValue == key.rawValue else { return }
+        lastSuccessfulModel[provider] = model
+        apply(.valid, key: key, provider: provider)
+    }
+
     /// Called with the models a key can use whenever a check succeeds, so the catalog is fresh.
     @ObservationIgnored public var onModelsFetched: ((ProviderID, [RemoteModel]) -> Void)?
 
@@ -119,7 +128,10 @@ public final class CredentialVault {
 
         let previous = states[provider]
         states[provider] = .checking(masked: key.masked)
-        let check = await check(key, provider: provider)
+        let token = UUID()
+        checks[provider] = token
+        let (check, listed) = await check(key, provider: provider)
+        guard checks[provider] == token else { return .empty }
         guard check != .rejected else {
             states[provider] = previous ?? .missing
             return .rejected
@@ -131,6 +143,8 @@ public final class CredentialVault {
             return .storeFailed
         }
         cache[provider] = key
+        lastSuccessfulModel[provider] = nil
+        onModelsFetched?(provider, listed)
         apply(check, key: key, provider: provider)
         return check
     }
@@ -140,7 +154,11 @@ public final class CredentialVault {
     public func recheck(_ provider: ProviderID) async -> KeyCheckOutcome {
         guard let key = cache[provider] else { return .empty }
         states[provider] = .checking(masked: key.masked)
-        let check = await check(key, provider: provider)
+        let token = UUID()
+        checks[provider] = token
+        let (check, listed) = await check(key, provider: provider)
+        guard checks[provider] == token else { return .empty }
+        onModelsFetched?(provider, listed)
         apply(check, key: key, provider: provider)
         return check
     }
@@ -150,11 +168,16 @@ public final class CredentialVault {
         guard let key = cache[provider] else { return }
         config.set(false, for: Self.verifiedKey(provider))
         states[provider] = .invalid(masked: key.masked)
+        lastSuccessfulModel[provider] = nil
+        onModelsFetched?(provider, [])
     }
 
     /// Deletes the provider's key and forgets that it was verified.
     public func remove(_ provider: ProviderID) {
-        try? store.delete(account: provider.rawValue)
+        do { try store.delete(account: provider.rawValue) } catch { return }
+        checks[provider] = nil
+        lastSuccessfulModel[provider] = nil
+        onModelsFetched?(provider, [])
         cache[provider] = nil
         config.reset(Self.verifiedKey(provider))
         states[provider] = .missing
@@ -176,17 +199,16 @@ public final class CredentialVault {
 
     /// Lists the provider's models with the key: proves the key is accepted without spending a
     /// token. It does not prove the account has credit.
-    private func check(_ key: APIKey, provider: ProviderID) async -> KeyCheckOutcome {
-        guard let client = providers[provider] else { return .savedUnverified }
+    private func check(_ key: APIKey, provider: ProviderID) async -> (KeyCheckOutcome, [RemoteModel]) {
+        guard let client = providers[provider] else { return (.savedUnverified, []) }
         do {
             let models = try await client.models(key: key)
-            onModelsFetched?(provider, models)
-            return .valid
+            return (.valid, models)
         } catch {
             switch EngineFailure(normalizing: error, provider: provider).error {
-            case .invalidKey: return .rejected
-            case .permissionDenied: return .savedWithLimitedAccess
-            default: return .savedUnverified
+            case .invalidKey: return (.rejected, [])
+            case .permissionDenied: return (.savedWithLimitedAccess, [])
+            default: return (.savedUnverified, [])
             }
         }
     }

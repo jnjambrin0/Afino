@@ -3,7 +3,8 @@ import Foundation
 /// Deterministic, minimal clean-up of the engine's reply. It never rejects an output.
 ///
 /// Final text, in order:
-/// 1. Line endings normalised to LF; leading and trailing whitespace trimmed.
+/// 1. Line endings normalised to LF, leading and trailing whitespace trimmed, exact echoes of
+///    the current run’s transport envelope removed.
 /// 2. One outer code fence unwrapped, only when the first line opens a fence whose info string is
 ///    empty, `text`, `txt`, `markdown`, `md`, `plaintext` or `prompt`; the last line is the
 ///    matching closer (same number of backticks, nothing after them); no line in between is a
@@ -13,7 +14,7 @@ import Foundation
 ///    "Aquí está", contains "prompt", ends with a colon, is followed by a blank line and more
 ///    content, and the draft did not start with that same line.
 ///
-/// It never touches inner fences, XML tags, brackets, quotes or dashes, never parses JSON, never
+/// It never touches inner fences, user XML tags, brackets, quotes or dashes, never parses JSON, never
 /// collapses blank lines and never truncates.
 public enum OutputPostProcessor {
     /// The cleaned text and which rules changed it.
@@ -27,13 +28,21 @@ public enum OutputPostProcessor {
     }
 
     /// The text to show and copy once the output is complete.
-    public static func finalize(_ output: String, draft: String) -> String {
-        process(output, draft: draft).text
+    public static func finalize(_ output: String, draft: String, draftID: String? = nil) -> String {
+        process(output, draft: draft, draftID: draftID).text
     }
 
     /// `finalize(_:draft:)`, also reporting which rules applied.
-    public static func process(_ output: String, draft: String) -> Result {
+    public static func process(_ output: String, draft: String, draftID: String? = nil) -> Result {
         var text = TextNormalization.trimmed(TextNormalization.normalizingLineEndings(output))
+
+        if let draftID, !draftID.isEmpty, text.first == "<" {
+            let open = "<draft id=\"\(draftID)\">"
+            let close = "</draft id=\"\(draftID)\">"
+            if text.hasPrefix(open), text.hasSuffix(close) {
+                text = TextNormalization.trimmed(text.dropFirst(open.count).dropLast(close.count))
+            }
+        }
 
         let unwrapped = unwrappedFence(of: text, draft: draft)
         if let unwrapped {
@@ -53,7 +62,7 @@ public enum OutputPostProcessor {
     /// Leading whitespace is dropped, and an opening fence line that may still turn out to wrap the
     /// whole output is hidden (with a trailing line that may become its closer) until the output
     /// proves otherwise. A preface line is not hidden. At completion, show `finalize(_:draft:)`.
-    public struct StreamingDisplay: Sendable {
+    public struct StreamingDisplay: Sendable, Equatable {
         private let draftIsWhollyFenced: Bool
 
         public init(draft: String) {

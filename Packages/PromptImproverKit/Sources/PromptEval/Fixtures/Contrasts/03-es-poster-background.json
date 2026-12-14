@@ -1,0 +1,22 @@
+{
+  "id": "es-poster-background",
+  "title": "Change only the poster background",
+  "draft": "En el cartel, cambia solo el fondo. Conserva «Sur 07».",
+  "target": "gemini",
+  "expectedLanguage": "es",
+  "mustMatch": [
+    "(?i)\\b(?:cambi|sustit|reemplaz|modific|edit|ajust|reempla|actualiz|alter|renuev|pon\\b)",
+    "(?i)\\bfondo\\b",
+    "(?i)\\b(?:s[oó]lo|solamente|[úu]nicamente|exclusiv[ao](?:mente)?|nada m[aá]s|[úu]nic[oa]|lim[ií]ta\\w*)\\b",
+    "(?i)\\b(?:conserv|mant[eé]|manten|respeta|intact|inalterad|sin (?:cambi|modific|toc|alter)|no (?:modifi|cambi|toqu|alter))"
+  ],
+  "mustNotMatch": [
+    "(?i)\\bSur\\s*08\\b",
+    "(?i)\\b(?:cambia|edita|modifica|reemplaza|sustituye)\\s+(?:solo\\s+)?(?:el texto|el rótulo|[«“\"]?Sur 07)"
+  ],
+  "preserveVerbatim": [
+    "Sur 07"
+  ],
+  "inSmoke": false,
+  "notes": "Only the background may change. The existing text must stay intact."
+}

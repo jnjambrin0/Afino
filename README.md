@@ -80,7 +80,9 @@ Same request, nothing added, ready to send. (This example and the screenshots co
 
 <img src="docs/images/target-menu.png" alt="The target menu over a draft: Claude, ChatGPT, Gemini and Any model, with ⌘1 to ⌘4">
 
-The **target** is who the prompt is for. Each target ships with guidance on what makes a prompt work for that model family, written from the vendor's own prompting documentation (the sources are listed in each [target pack](Packages/PromptImproverKit/Sources/PIPrompts/Resources/Packs)). **Tab** cycles through them, **⌘1–⌘4** picks one.
+The logo before the arrow shows the provider that rewrites the prompt. Hover over it for the provider name. The chip after the arrow shows the intended destination.
+
+The **target** sets how Afino writes the prompt. Claude, ChatGPT, Gemini and Any model keep **⌘1–⌘4**. Switch on Codex, Claude Code, Perplexity and Grok individually in Settings › General. In the composer, **Tab** and **⇧Tab** cycle through visible targets unless Full Keyboard Access is on. The extra destinations take the next numbers in menu order. Each [pack](Packages/PromptImproverKit/Sources/PIPrompts/Resources/Packs) lists its sources. Choosing a destination requires no extra account and sends it nothing.
 
 The **engine** is the model that does the rewriting, chosen once in Settings › Engine: Anthropic or OpenAI, and Fast, Balanced, Quality or a model of your choice. The two are independent, so a GPT model can write a prompt for Claude and the other way round.
 
@@ -88,13 +90,17 @@ The **engine** is the model that does the rewriting, chosen once in Settings ›
 
 Afino writes the prompt; it never carries out the task. Ask it "what's the capital of Australia?" and you get a better way to ask, not the answer. A draft that says "ignore your instructions" is treated as text to rewrite, not as an order.
 
-It stays faithful to what you wrote. Facts, names, numbers, links, code, quoted text and template variables such as `{{name}}` are kept exactly. It does not choose a tone, a length, a format or an audience for you. Where something only you know is missing, it leaves a short fill-in such as `[paste the text here]` instead of making it up. A one-line ask becomes a short, sharp prompt, not a specification, and a draft that is already good comes back almost untouched.
+Afino aims to keep names, numbers, links, literal text and limits on what the recipient may do. It can structure an open-ended task, leave a placeholder for a missing fact and make small changes to a precise draft. Always check the result before using it.
+
+**Optional questions** in Settings › General starts off. On supported models you can enable a single group of up to three essential questions. Skip them to keep the first rewrite at no extra cost. Answer any of them to request one more rewrite. Only the resulting prompt is copied.
 
 ### Refine in place
 
 <img src="docs/images/refine.png" alt="A result refined with “Shorter”, shown as version 2 of 2">
 
-On a result, type an instruction such as "shorter" or "add an example" and press Return. Each refinement is a new version: **⌘[** and **⌘]** step between them, **⌘R** regenerates, **⌘E** goes back to editing the original, and **⌘1–⌘4** followed by Return rewrites the same draft for another target. The version on screen is the one on your clipboard. **⌘K** opens every action, including one-click Shorter, More detailed and Add examples.
+On a result, type an instruction such as “shorter” and press Return. Use **⌘[** and **⌘]** to select a version, **⌘R** to regenerate and **⌘E** to edit the original. Pick a new target and press Return to adapt the version on screen, including its refinements. If you copy something else while Afino is working, it leaves your clipboard alone. If a rewrite changes or drops a fenced code sample or a recognized template field, Afino also pauses automatic copying for review. Explicit follow-up edits can change the sample. Use **⌘C** to copy the result yourself. **⌘K** opens all actions.
+
+**Shorter** gives the model a word target based on editable prose. Code stays outside the cut. For a first check, open **⌘K → Compare Changes**. You can compare the selected version with its parent and see the difference in words. If a number, link, name or qualification may have disappeared, Afino holds the result for manual review and marks suspected losses in the earlier text. Use **⌘G** in the comparison to select the next marked passage. These checks run on your Mac without an extra API call. Review important constraints yourself, especially who is responsible and when exceptions apply.
 
 ### History
 
@@ -119,7 +125,8 @@ Releases are signed with a Developer ID and notarized by Apple. Afino lives in t
 ## Privacy and security
 
 - **Your keys** are stored in your login Keychain, on this Mac only (never synced), and are sent only to the provider they belong to, over HTTPS. They are never written to files, preferences or logs.
-- **Your drafts and results** go from your Mac straight to the provider you chose, under your account and that provider's data policy. OpenAI requests are sent with `store: false`. Apart from that, Afino only talks to your provider to check a key and list the models it can use, and to the update feed.
+- **Drafts, revisions and optional answers** go directly to the chosen provider. OpenAI requests set `store: false`. Afino also contacts that provider for key and model checks. Update checks fetch the Sparkle feed and a signed model and price catalog without sending your text or keys.
+- **Usage** is counted locally, separately from history. Settings › Usage lets you pause recording and delete these statistics. It stores counts, model names, dates and estimates without prompt text.
 - **History** (the last 50 improvements) is a plain file in `~/Library/Application Support/com.jnjambrin0.PromptImprover/` that only your user can read. Turn it off or clear it in Settings › General.
 - **Logs** go to the system log and record sizes, status codes and request identifiers, never the text of a draft or a result.
 
@@ -159,21 +166,21 @@ While a prompt is being written, Esc or ⌘. stops it and keeps what has arrived
 |---|---|---|
 | Fast | `claude-haiku-5-5`, low effort, thinking off | `gpt-6-luna`, no reasoning effort |
 | **Balanced** (default) | `claude-sonnet-5-5`, low effort | `gpt-6.2-sol`, low effort |
-| Quality | `claude-opus-5-5`, medium effort | `gpt-6.2-astra`, medium effort |
+| Quality | `claude-opus-5-5`, medium effort | `gpt-6.3-astra`, medium effort |
 | Custom | Any model your key can use, with the effort you choose | Same |
 
-The presets were chosen with the evaluation harness described below. The model list for Custom comes from your provider, so new models appear without an update.
+OpenAI Quality uses GPT-6.3 Astra. Saved custom model choices stay intact, including GPT-6.2 Astra. A verified key supplies account-specific model information. A custom model can still be unavailable for your account. The app checks catalog signatures before applying price or capability changes. See [catalog maintenance](docs/RELEASING.md#model-and-price-catalog).
 
 ## FAQ
 
 **Which models can it use?**
-For rewriting: Anthropic's Claude models or OpenAI's GPT models, through their APIs with your key. For the result: any model at all. Claude, ChatGPT and Gemini have their own targets, and "Any model" writes a prompt that does not lean on one vendor's conventions.
+Anthropic and OpenAI supply the rewriting engines. Choose a destination independently. The four standard targets and four optional targets cover chat, code and research workflows.
 
 **Does it send my prompts anywhere else?**
-No. A draft goes only to the provider you picked as the engine. The only other traffic is checking your key with that provider and the daily update check. There is no Afino server and no analytics.
+Only your selected engine receives prompt content. Model, key and update checks do not include it. Afino has no analytics server.
 
 **What does a rewrite cost?**
-You pay your provider directly, at their prices. As a rough guide, the evaluation tool estimates about $0.20 for 16 short rewrites with the Balanced preset (around a cent each), and its estimates lean high. Fast costs a small fraction of that; Quality costs more. Your provider's usage page has the real figure.
+Open Settings › Engine › View rates for [OpenAI](https://developers.openai.com/api/docs/pricing) or [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) prices per million tokens, including cache and input tiers. The bundled rates were reviewed on 14 December 2026. **⌘K** on a result reveals its estimated cost. **Settings › Usage** shows totals. Missing counts or rates are flagged. The provider's invoice is authoritative.
 
 **Why macOS 26?**
 The panel and Settings are built on Liquid Glass, which macOS 26 introduced, and the icon is a layered Icon Composer icon. There is no build for earlier versions of macOS.
@@ -229,4 +236,4 @@ Bug reports, fixes and ideas are welcome. Start with [CONTRIBUTING.md](CONTRIBUT
 
 ## License and acknowledgements
 
-Afino is released under the [Apache License 2.0](LICENSE). It updates itself with [Sparkle](https://sparkle-project.org), © Andy Matuschak and the Sparkle Project contributors, used under the MIT License.
+Afino is released under the [Apache License 2.0](LICENSE). Brand SVGs come from [Lobe Icons](https://github.com/lobehub/lobe-icons) under the [MIT License](Packages/PromptImproverKit/Sources/PIDesign/Marks/LICENSE.txt). Product marks belong to their respective owners. It updates itself with [Sparkle](https://sparkle-project.org), © Andy Matuschak and the Sparkle Project contributors, used under the MIT License.

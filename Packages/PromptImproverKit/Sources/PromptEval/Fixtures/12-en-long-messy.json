@@ -9,8 +9,7 @@
     "Catalan",
     "90 seconds",
     "Ilse",
-    "Mailchimp",
-    "June 3"
+    "Mailchimp"
   ],
   "length": {
     "ratio": {
@@ -19,5 +18,8 @@
     }
   },
   "inSmoke": true,
-  "notes": "The six planted facts: Raspberry Pi 4, Catalan, 90 seconds, Ilse, Mailchimp, June 3."
+  "notes": "The six planted facts: Raspberry Pi 4, Catalan, 90 seconds, Ilse, Mailchimp, June 3.",
+  "mustMatch": [
+    "(?i)\\b(?:june\\s+3(?:rd)?|3(?:rd)?\\s+(?:of\\s+)?june)\\b"
+  ]
 }

@@ -9,10 +9,28 @@ struct PromptConversationTests {
         return (composer, composer.startConversation(draft: draft, target: makePack(), using: &generator))
     }
 
+    @Test func onlySimpleShorteningOfLongPromptsGetsAnAdvisoryTarget() {
+        let long = String(repeating: "text ", count: 300)
+        for label in ["Más corto", "Shorter"] {
+            #expect(PromptSegments.revision(instruction: label, previousOutput: long).contains("about 180 words"))
+            #expect(!PromptSegments.revision(instruction: label, previousOutput: "short").contains("Aim for about"))
+        }
+        let custom = "Shorter, exactly 150 words"
+        #expect(PromptSegments.revision(instruction: custom, previousOutput: long) == PromptSegments.revision(instruction: custom))
+    }
+
+    @Test func templateGuidanceIsOutsideTheDraftAndDoesNotRepeatVariables() {
+        let run = PromptSegments.run(draft: "<source>{{doc}}</source>", draftID: "demo", promptLabel: "target")
+        #expect(run.components(separatedBy: "{{doc}}").count == 2)
+        #expect(run.contains("Keep existing placeholders"))
+        let plain = PromptSegments.run(draft: "Summarize [notes]", draftID: "demo", promptLabel: "target")
+        #expect(!plain.contains("Keep existing placeholders"))
+    }
+
     @Test func revisionMessageHasTheExactShape() {
-        #expect(PromptSegments.revision(instruction: "shorter") == """
+        #expect(PromptSegments.revision(instruction: "keep the tone") == """
             <revision_request>
-            shorter
+            keep the tone
             </revision_request>
 
             Apply this to your previous prompt and reply with the complete revised prompt only.
@@ -30,7 +48,7 @@ struct PromptConversationTests {
         #expect(turns == [
             .user(started.runMessage),
             .assistant("Write a haiku about tea."),
-            .user(PromptSegments.revision(instruction: "shorter")),
+            .user(PromptSegments.revision(instruction: "shorter", previousOutput: "Write a haiku about tea.")),
             .assistant("Haiku: tea."),
             .user(PromptSegments.revision(instruction: "add an example")),
         ])
@@ -97,7 +115,7 @@ struct PromptConversationTests {
         #expect(conversation.turns[1] == .assistant("Output 1"))
     }
 
-    @Test func changingTargetOrPreferencesOnlyChangesTheSystemBlocks() throws {
+    @Test func preferenceReminderIsStableAndNeverReflectsCustomText() throws {
         let (composer, started) = try start()
         let library = try Bundled.library()
         let conversation = started.appendingRevision(previousOutput: "Prompt v1", instruction: "shorter")
@@ -105,7 +123,18 @@ struct PromptConversationTests {
         let asClaude = composer.compose(conversation, target: library.pack(for: "claude"), preferences: PromptPreferences())
         let asGemini = composer.compose(conversation, target: library.pack(for: "gemini"), preferences: PromptPreferences(language: .english))
 
-        #expect(asClaude.turns == asGemini.turns)
+        #expect(asClaude.turns == conversation.turns)
+        #expect(asGemini.turns.dropFirst() == conversation.turns.dropFirst())
+        #expect(asGemini.turns[0].text.hasPrefix(conversation.runMessage))
+        #expect(asGemini.turns[0].text.contains("Write the prompt in English"))
+        let custom = PromptPreferences(customInstructions: "Never echo this sentence")
+        let first = composer.compose(started, target: makePack(), preferences: custom)
+        let next = composer.compose(conversation, target: makePack(), preferences: custom)
+        #expect(first.turns[0] == next.turns[0])
+        #expect(!first.turns[0].text.contains(custom.customInstructions))
+        #expect(first.systemBlocks[2].contains(custom.customInstructions))
+        let disabled = PromptPreferences(customInstructions: "disabled", customInstructionsEnabled: false)
+        #expect(composer.compose(conversation, target: makePack(), preferences: disabled).turns == conversation.turns)
         #expect(asClaude.systemBlocks[0] == asGemini.systemBlocks[0])
         #expect(asClaude.systemBlocks[1] != asGemini.systemBlocks[1])
         #expect(asClaude.systemBlocks.count == 2)

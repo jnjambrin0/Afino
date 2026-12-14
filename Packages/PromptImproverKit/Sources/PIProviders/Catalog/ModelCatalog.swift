@@ -28,10 +28,10 @@ public struct ModelCapabilities: Sendable, Hashable, Codable {
     }
 
     /// For a model Afino knows nothing about (a custom id, or one only the provider's
-    /// list names): the three common efforts, no fallback, thinking left on, a modest ceiling.
+    /// list names): omit unsupported settings, no fallback, thinking left on, a modest ceiling.
     public static let conservative = ModelCapabilities(
-        supportedEfforts: [.low, .medium, .high],
-        defaultEffort: .medium,
+        supportedEfforts: [],
+        defaultEffort: nil,
         maxOutputTokens: ModelCatalog.minimumOutputTokens,
         serverSideFallback: false,
         supportsThinkingDisabled: false
@@ -45,7 +45,7 @@ public struct ModelCapabilities: Sendable, Hashable, Codable {
 }
 
 /// One model in the engine picker.
-public struct CatalogEntry: Sendable, Hashable, Identifiable {
+public struct CatalogEntry: Codable, Sendable, Hashable, Identifiable {
     /// The provider that serves the model.
     public var provider: ProviderID
     /// The API model id.
@@ -129,8 +129,9 @@ public enum ModelCatalog {
     public static let curated: [CatalogEntry] = [
         claude("claude-opus-5-5", "Claude Opus 5.5", effort: .medium, maxOutput: 128_000, fallback: true, thinkingOff: false),
         claude("claude-sonnet-5-5", "Claude Sonnet 5.5", effort: .low, maxOutput: 128_000, fallback: true, thinkingOff: false),
-        claude("claude-haiku-5-5", "Claude Haiku 5.5", effort: .low, maxOutput: 64_000, fallback: false, thinkingOff: true),
+        claude("claude-haiku-5-5", "Claude Haiku 5.5", effort: .low, maxOutput: 128_000, fallback: false, thinkingOff: true),
         claude("claude-fable-5-2", "Claude Fable 5.2", effort: .medium, maxOutput: 128_000, fallback: true, thinkingOff: false),
+        gpt("gpt-6.3-astra", "GPT-6.3 Astra", efforts: gptEfforts, effort: .medium),
         gpt("gpt-6.2-astra", "GPT-6.2 Astra", efforts: gptEfforts, effort: .medium),
         gpt("gpt-6.2-sol", "GPT-6.2 Sol", efforts: gptEfforts, effort: .low),
         gpt("gpt-6.1-terra", "GPT-6.1 Terra", efforts: gptEffortsWithNone, effort: .low),
@@ -159,7 +160,7 @@ public enum ModelCatalog {
         ],
         .quality: [
             .anthropic: PresetSetting(model: "claude-opus-5-5", effort: .medium, thinkingDisabled: false),
-            .openai: PresetSetting(model: "gpt-6.2-astra", effort: .medium, thinkingDisabled: false),
+            .openai: PresetSetting(model: "gpt-6.3-astra", effort: .medium, thinkingDisabled: false),
         ],
     ]
 
@@ -180,7 +181,7 @@ public enum ModelCatalog {
 
     /// What `preset` runs on `provider`. A custom model gets its curated metadata when it has
     /// some, and conservative capabilities (no fallback, thinking on) when it doesn't.
-    public static func selection(for preset: EnginePreset, provider: ProviderID) -> EngineSelection {
+    public static func selection(for preset: EnginePreset, provider: ProviderID, entries: [CatalogEntry]? = nil) -> EngineSelection {
         let model: String
         let effort: Effort?
         var thinkingDisabled = false
@@ -194,7 +195,8 @@ public enum ModelCatalog {
         } else {
             return selection(for: .default, provider: provider)
         }
-        let capabilities = capabilities(for: model, provider: provider)
+        let capabilities = entries?.first { $0.provider == provider && $0.model == model }?.capabilities
+            ?? capabilities(for: model, provider: provider)
         let isAnthropic = provider == .anthropic
         return EngineSelection(
             provider: provider,
@@ -206,8 +208,8 @@ public enum ModelCatalog {
         )
     }
 
-    /// The curated entries for `provider` combined with the models its list returned. Curated
-    /// metadata wins; curated models missing from `remote` are kept but marked unavailable;
+    /// Account restrictions can narrow the reviewed features of a known model.
+    /// Missing entries are retained but flagged as unavailable. Additional
     /// models only `remote` names follow, with the provider's own hints where it gave them and
     /// conservative capabilities otherwise.
     public static func merge(curated: [CatalogEntry] = ModelCatalog.curated, remote: [RemoteModel], provider: ProviderID) -> [CatalogEntry] {
@@ -216,6 +218,19 @@ public enum ModelCatalog {
         var entries = known.map { entry in
             var entry = entry
             entry.isAvailable = remoteIDs.contains(entry.model)
+            if let account = remote.first(where: { $0.id == entry.model }) {
+                if let maximum = account.maxOutputTokens, maximum > 0 {
+                    entry.capabilities.maxOutputTokens = min(maximum, entry.capabilities.maxOutputTokens)
+                }
+                if let allowed = account.supportedEfforts {
+                    let efforts = entry.capabilities.supportedEfforts.filter(allowed.contains)
+                    entry.capabilities.supportedEfforts = efforts
+                    if let original = entry.capabilities.defaultEffort, !efforts.contains(original) {
+                        entry.capabilities.defaultEffort = nil
+                    }
+                }
+                if account.supportsThinkingDisabled == false { entry.capabilities.supportsThinkingDisabled = false }
+            }
             return entry
         }
         let knownIDs = Set(known.map(\.model))

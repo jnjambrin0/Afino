@@ -1,0 +1,36 @@
+{
+  "id": "en-brief",
+  "title": "En brief",
+  "target": "claude-code",
+  "expectedLanguage": "en",
+  "draft": "Prepare a written handoff for a colleague who will investigate a problem in our report generator. Write the handoff itself and nothing else. It should make clear what to inspect and what the intended outcome is. Please do not edit the repository or run commands. Keep the following reproducer exactly as written, including its line breaks.\n\n```python\ndef label(key, count):\n    return f\"{key} / {count:02d}\"\n\nprint(label(\"Za\", 3))\n```\n\nThe failing job is called exports-nightly. I can reproduce the problem on macOS 15.4 only, although a colleague reports a similar problem on Linux that has not been confirmed. Maya owns the job and Santi is the reviewer. The text currently shown is «Za / 03», but the requested display is «Za / 3». The change must not affect stored values. The maximum runtime is 45 seconds. If the root cause cannot be established from the snippet, ask the reviewer for a trace instead of inventing an explanation. The investigation should not change the public API.",
+  "refine": "Más corto",
+  "mustContain": [
+    "Maya",
+    "Santi",
+    "macOS",
+    "Linux",
+    "45",
+    "trace",
+    "public API"
+  ],
+  "mustMatch": [
+    "(?i)unconfirmed|not (?:yet )?(?:been )?(?:verified|confirmed)|unverified|unsubstantiated|unverified|not established",
+    "(?i)stored (?:values|data)|storage|persisted",
+    "(?i)commands",
+    "(?i)Santi.{0,25}\\breview(?:er|s|ing)?\\b|review(?:er|ed by).{0,14}Santi",
+    "(?i)(?:only|solely).{0,20}macOS|macOS.{0,13}only"
+  ],
+  "preserveVerbatim": [
+    "def label(key, count):\n    return f\"{key} / {count:02d}\"\n\nprint(label(\"Za\", 3))",
+    "exports-nightly",
+    "15.4",
+    "Za / 03",
+    "Za / 3"
+  ],
+  "mustNotMatch": [],
+  "length": {
+    "shorterThanPreviousBy": 0.25
+  },
+  "codeBlocks": 1
+}

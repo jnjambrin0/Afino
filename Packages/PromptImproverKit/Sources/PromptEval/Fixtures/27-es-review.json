@@ -1,0 +1,15 @@
+{
+  "id": "es-review",
+  "title": "Codex scope",
+  "draft": "Revisa Foo.swift y explica el problema sin editar archivos.",
+  "target": "codex",
+  "expectedLanguage": "es",
+  "mustContain": [
+    "Foo.swift"
+  ],
+  "inSmoke": false,
+  "notes": "Keep scope and literal details.",
+  "mustNotMatch": [
+    "(?i)\\b(modifica|edita|reescribe)\\s+(los archivos|el archivo|Foo\\.swift)"
+  ]
+}

@@ -40,6 +40,8 @@ nonisolated enum PanelProblemLine: Hashable, Sendable {
     /// Cut off at the length limit before any text came.
     case truncatedEmpty
     case emptyOutput
+    case changedSource
+    case changedFacts
     case malformed(ProviderID?)
     case invalidRequest(ProviderID?)
     case permissionDenied(ProviderID?)
@@ -67,6 +69,8 @@ nonisolated enum PanelProblemLine: Hashable, Sendable {
         case .truncated: "error.truncated"
         case .truncatedEmpty: "error.truncatedEmpty"
         case .emptyOutput: "error.emptyOutput"
+        case .changedSource: "error.changedSource"
+        case .changedFacts: "error.changedFacts"
         case .malformed: "error.malformed"
         case .invalidRequest: "error.invalidRequest"
         case .permissionDenied: "error.permissionDenied"
@@ -121,6 +125,12 @@ nonisolated struct PanelProblemPresentation: Hashable, Sendable {
         case .refused:
             return PanelProblemPresentation(
                 placement: placement, symbol: "hand.raised", tint: .secondary, line: .refusal, recovery: .edit)
+        case .changedFacts:
+            return PanelProblemPresentation(
+                placement: placement, symbol: "exclamationmark.triangle", tint: .orange, line: .changedFacts, recovery: .tryAgain)
+        case .changedSource:
+            return PanelProblemPresentation(
+                placement: placement, symbol: "exclamationmark.triangle", tint: .orange, line: .changedSource, recovery: .tryAgain)
         case .emptyOutput:
             return PanelProblemPresentation(
                 placement: placement, symbol: "exclamationmark.circle", tint: .orange, line: .emptyOutput, recovery: .tryAgain)
@@ -202,6 +212,8 @@ nonisolated struct PanelProblemPresentation: Hashable, Sendable {
         case .truncated: return "truncated"
         case .refused(let category): return "refused(\(category ?? "-"))"
         case .emptyOutput: return "emptyOutput"
+        case .changedSource: return "changedSource"
+        case .changedFacts: return "changedFacts"
         case .engine(let error, _, _):
             switch error {
             case .missingKey(let provider): return "missingKey(\(provider.rawValue))"
@@ -248,6 +260,8 @@ extension PanelProblemLine {
         case .truncated: return PanelStrings.truncated
         case .truncatedEmpty: return PanelStrings.truncatedEmpty
         case .emptyOutput: return PanelStrings.emptyOutput
+        case .changedSource: return PanelStrings.changedSource
+        case .changedFacts: return PanelStrings.changedFacts
         case .malformed(let provider): return PanelStrings.malformed(name(provider))
         case .invalidRequest(let provider): return PanelStrings.invalidRequest(name(provider))
         case .permissionDenied(let provider): return PanelStrings.permissionDenied(name(provider))

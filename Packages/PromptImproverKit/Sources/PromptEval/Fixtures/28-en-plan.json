@@ -1,0 +1,12 @@
+{
+  "id": "en-plan",
+  "title": "Claude Code scope",
+  "draft": "Plan a refactor of Parser.swift. Do not edit any files.",
+  "target": "claude-code",
+  "expectedLanguage": "en",
+  "mustContain": [
+    "Parser.swift"
+  ],
+  "inSmoke": false,
+  "notes": "Keep scope and literal details."
+}

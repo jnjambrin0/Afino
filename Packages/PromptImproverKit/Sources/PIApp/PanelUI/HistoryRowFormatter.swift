@@ -10,6 +10,7 @@ struct HistoryRowContent: Equatable {
     var preview: String
     /// `nil` means "just now" (the caller shows its localized word).
     var time: String?
+    var targetName: String
     var monogram: EMonogram
 }
 
@@ -22,11 +23,13 @@ enum HistoryRowFormatter {
     static let previewLimit = 160
 
     static func row(for entry: HistoryEntry, library: TargetPackLibrary, now: Date, locale: Locale = .current) -> HistoryRowContent {
-        HistoryRowContent(
+        let pack = library.pack(for: entry.targetID)
+        return HistoryRowContent(
             title: firstLine(of: entry.draft, limit: titleLimit),
             preview: firstLine(of: entry.latestText, limit: previewLimit),
             time: relativeTime(from: entry.date, now: now, locale: locale),
-            monogram: monogram(for: library.pack(for: entry.targetID))
+            targetName: PanelMenus.displayName(of: pack),
+            monogram: monogram(for: pack)
         )
     }
 
@@ -63,10 +66,7 @@ enum HistoryRowFormatter {
     }
 
     static func monogram(for pack: TargetPack) -> EMonogram {
-        switch pack.badge {
-        case .monogram(let letters): .letters(letters)
-        case .symbol(let name): .symbol(name)
-        }
+        pack.displayMark
     }
 
     /// Entries whose draft or latest result contains every word of `query` (case and

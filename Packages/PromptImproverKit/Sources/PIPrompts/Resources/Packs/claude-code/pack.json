@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "claude-code",
+  "displayName": "Claude Code",
+  "vendorFamily": "anthropic",
+  "promptLabel": "Claude Code",
+  "coversModels": "Claude Code workflows",
+  "monogram": "Cc",
+  "sortOrder": 6,
+  "sources": [
+    {
+      "title": "Claude Code",
+      "url": "https://code.claude.com/docs/en/best-practices",
+      "retrievedOn": "2026-12-14"
+    }
+  ],
+  "packVersion": "2026.12.1",
+  "reviewedOn": "2026-12-14"
+}

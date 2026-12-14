@@ -27,8 +27,13 @@
       "title": "Prompting Claude Sonnet 5.5",
       "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5",
       "retrievedOn": "2026-11-21"
+    },
+    {
+      "title": "Haiku prompting",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5",
+      "retrievedOn": "2026-12-14"
     }
   ],
-  "packVersion": "2026.11.1",
-  "reviewedOn": "2026-11-21"
+  "packVersion": "2026.12.1",
+  "reviewedOn": "2026-12-14"
 }

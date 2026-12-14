@@ -56,6 +56,7 @@ struct AnthropicStreamHandler: SSEStreamHandler {
                 let block = json["content_block"]
                 let from = block["from"]["model"].string ?? "?"
                 let to = block["to"]["model"].string ?? "?"
+                if to != "?" { emit(.started(servedModel: to, requestID: requestID)) }
                 let category = block["trigger"]["category"].string ?? "no category"
                 let request = requestID ?? "-"
                 Self.logger.info("Server-side fallback from \(from, privacy: .public) to \(to, privacy: .public) (\(category, privacy: .public)), request \(request, privacy: .public)")

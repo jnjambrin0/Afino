@@ -131,6 +131,7 @@ public struct EChoiceChips<Value: Hashable>: View {
     @Binding public var selection: Value
     /// The text of each option's chip.
     public let title: (Value) -> String
+    public let brand: (Value) -> EBrandMark?
     /// What VoiceOver calls the group.
     public var label: String
     /// Draws a focus ring for a form that moves keyboard focus itself (with Tab and ←/→).
@@ -147,9 +148,10 @@ public struct EChoiceChips<Value: Hashable>: View {
         options: [Value],
         selection: Binding<Value>,
         isFocused: Bool = false,
+        brand: @escaping (Value) -> EBrandMark? = { _ in nil },
         title: @escaping (Value) -> String
     ) {
-        self.init(label, options: options, selection: selection, isFocused: isFocused, isAvailable: { _ in true }, title: title)
+        self.init(label, options: options, selection: selection, isFocused: isFocused, isAvailable: { _ in true }, brand: brand, title: title)
     }
 
     public init(
@@ -159,6 +161,7 @@ public struct EChoiceChips<Value: Hashable>: View {
         isFocused: Bool = false,
         isAvailable: @escaping (Value) -> Bool,
         unavailableHelp: @escaping (Value) -> String? = { _ in nil },
+        brand: @escaping (Value) -> EBrandMark? = { _ in nil },
         title: @escaping (Value) -> String
     ) {
         self.label = label
@@ -168,6 +171,7 @@ public struct EChoiceChips<Value: Hashable>: View {
         self.isAvailable = isAvailable
         self.unavailableHelp = unavailableHelp
         self.title = title
+        self.brand = brand
     }
 
     private var selectedIndex: Int? {
@@ -181,6 +185,7 @@ public struct EChoiceChips<Value: Hashable>: View {
                 EChip(
                     index: index,
                     title: title(option),
+                    brand: brand(option),
                     isSelected: index == selectedIndex,
                     isAvailable: available,
                     drawsOwnSelection: reduceMotion
@@ -193,7 +198,7 @@ public struct EChoiceChips<Value: Hashable>: View {
         }
         .overlayPreferenceValue(EChipBoundsKey.self) { bounds in
             if !reduceMotion {
-                EChipSelectionOverlay(bounds: bounds, selectedIndex: selectedIndex, titles: options.map(title))
+                EChipSelectionOverlay(bounds: bounds, selectedIndex: selectedIndex, titles: options.map(title), brands: options.map(brand))
                     // Scoped to the fill: what the new choice changes elsewhere (rows that appear,
                     // a model id) updates at once instead of riding the slide.
                     .animation(EmberDesign.Motion.selection(reduceMotion: false), value: selectedIndex)
@@ -238,9 +243,11 @@ struct EChipBoundsKey: PreferenceKey {
 struct EChipLabel: View {
     let title: String
     var symbol: String?
+    var brand: EBrandMark?
 
     var body: some View {
         HStack(spacing: EmberDesign.Spacing.xs) {
+            if let brand { EBrandIcon(brand, size: 15) }
             if let symbol {
                 Image(systemName: symbol)
                     .imageScale(.small)
@@ -258,6 +265,7 @@ struct EChipLabel: View {
 private struct EChip: View {
     let index: Int
     let title: String
+    let brand: EBrandMark?
     let isSelected: Bool
     let isAvailable: Bool
     /// Under Reduce Motion each chip crossfades its own selection fill.
@@ -271,11 +279,11 @@ private struct EChip: View {
 
     var body: some View {
         Button(action: action) {
-            EChipLabel(title: title)
+            EChipLabel(title: title, brand: brand)
                 .foregroundStyle(.primary)
                 .overlay {
                     if drawsOwnSelection {
-                        EChipLabel(title: title)
+                        EChipLabel(title: title, brand: brand)
                             .foregroundStyle(EmberDesign.Selection.foreground)
                             .background(Capsule(style: .continuous).fill(EmberDesign.Selection.background))
                             .opacity(isSelected ? 1 : 0)
@@ -339,6 +347,7 @@ private struct EChipSelectionOverlay: View {
     let bounds: [Int: Anchor<CGRect>]
     let selectedIndex: Int?
     let titles: [String]
+    let brands: [EBrandMark?]
 
     var body: some View {
         GeometryReader { proxy in
@@ -352,7 +361,7 @@ private struct EChipSelectionOverlay: View {
                     ZStack(alignment: .topLeading) {
                         ForEach(titles.indices, id: \.self) { index in
                             if let chip = bounds[index].map({ proxy[$0] }) {
-                                EChipLabel(title: titles[index])
+                                EChipLabel(title: titles[index], brand: brands[index])
                                     .foregroundStyle(EmberDesign.Selection.foreground)
                                     .frame(width: chip.width, height: chip.height)
                                     .offset(x: chip.minX, y: chip.minY)

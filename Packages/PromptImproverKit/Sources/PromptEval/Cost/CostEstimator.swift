@@ -32,19 +32,9 @@ struct CostLine: Sendable, Hashable {
 enum CostEstimator {
     /// List prices by model id. A model without an entry shows its cost as "n/a", so every model
     /// a configuration or the judge uses has one; update the table when a provider changes prices.
-    static let prices: [String: ModelPrice] = [
-        "claude-opus-5-5": ModelPrice(input: 4, output: 20),
-        "claude-sonnet-5-5": ModelPrice(input: 2, output: 10),
-        "claude-haiku-5-5": ModelPrice(input: 0.10, output: 0.50),
-        "gpt-6.2-astra": ModelPrice(input: 8, output: 40),
-        "gpt-6.2-sol": ModelPrice(input: 2, output: 10),
-        "gpt-6.1-terra": ModelPrice(input: 1, output: 5),
-        "gpt-6-luna": ModelPrice(input: 0.10, output: 0.50),
-    ]
-
-    /// Cache reads cost a tenth of fresh input; Anthropic cache writes cost 1.25×.
-    static let cacheReadMultiplier = 0.1
-    static let cacheWriteMultiplier = 1.25
+    static let prices = Tariff.bundled.mapValues {
+        ModelPrice(input: $0.standard.input, output: $0.standard.output)
+    }
 
     /// The usual rough rule: four characters to a token.
     static func estimatedTokens(characters: Int) -> Int {
@@ -80,20 +70,10 @@ enum CostEstimator {
     /// The cost of a finished request from the usage the provider reported. Anthropic counts
     /// cache reads and writes apart from `input_tokens`; OpenAI counts cached tokens inside it.
     static func actualCost(model: String, provider: ProviderID, usage: UsageRecord) -> Double? {
-        guard let price = prices[model] else { return nil }
-        let input = Double(usage.inputTokens ?? 0)
-        let cacheRead = Double(usage.cacheReadInputTokens ?? 0)
-        let cacheWrite = Double(usage.cacheCreationInputTokens ?? 0)
-        let output = Double(usage.outputTokens ?? 0)
-        let inputCost: Double
-        switch provider {
-        case .anthropic:
-            inputCost = input * price.input + cacheRead * price.input * cacheReadMultiplier
-                + cacheWrite * price.input * cacheWriteMultiplier
-        case .openai:
-            inputCost = max(0, input - cacheRead) * price.input + cacheRead * price.input * cacheReadMultiplier
-        }
-        return (inputCost + output * price.output) / 1_000_000
+        guard let tariff = Tariff.bundled[model], tariff.provider == provider else { return nil }
+        return tariff.cost(TokenUsage(inputTokens: usage.inputTokens, outputTokens: usage.outputTokens,
+                                      cacheReadInputTokens: usage.cacheReadInputTokens,
+                                      cacheCreationInputTokens: usage.cacheCreationInputTokens))
     }
 
     /// Groups estimates by model and role: engine lines first, then judge lines, each in
@@ -114,14 +94,14 @@ enum CostEstimator {
             line.requests += 1
             line.inputTokens += estimate.inputTokens
             line.outputTokens += estimate.outputTokens
+            if let rate = Tariff.bundled[key.model]?.rate(input: estimate.inputTokens) {
+                let charge = Double(estimate.inputTokens) * rate.input + Double(estimate.outputTokens) * rate.output
+                line.cost = (line.cost ?? 0) + charge / 1_000_000
+            } else { line.cost = nil }
             lines[key] = line
         }
         let sorted = order.filter { !$0.isJudge } + order.filter(\.isJudge)
-        return sorted.compactMap { key in
-            guard var line = lines[key] else { return nil }
-            line.cost = cost(model: key.model, inputTokens: line.inputTokens, outputTokens: line.outputTokens)
-            return line
-        }
+        return sorted.compactMap { lines[$0] }
     }
 
     /// "$0.42", "$12.30", "<$0.01".

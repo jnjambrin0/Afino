@@ -34,6 +34,17 @@ To work on the interface without a key or a network, a Debug build can drive its
 
 ## Checking your work
 
+For a fully offline test run, unset both live-test variables. The opt-in demo journey uses in-memory secrets, a temporary history file and a fake clipboard.
+
+```bash
+env -u PI_LIVE_ANTHROPIC_KEY -u PI_LIVE_OPENAI_KEY scripts/test.sh
+env -u PI_LIVE_ANTHROPIC_KEY -u PI_LIVE_OPENAI_KEY PI_PANEL_DEMO_TEST=1 scripts/test.sh --filter 'PanelDemoJourneyTests|PanelSetupProviderTests|PanelComparisonTests'
+bash scripts/release/tests/guards.sh
+python3 scripts/catalog.py sources
+```
+
+See [catalog maintenance](docs/RELEASING.md#model-and-price-catalog) for the weekly source check. Run paid evaluations separately. The live Swift tests share the CLI budget and require explicit opt-in via `PI_RUN_LIVE_SMOKE=1`. Recording an additional raw stream keeps its whole reservation pending until reconciled.
+
 There is no CI: the checks run on your Mac, and a pull request should say which ones you ran.
 
 | Check | When |
@@ -47,10 +58,7 @@ The test suite includes lint tests that enforce the module graph and the design 
 
 Two kinds of tests call the real APIs and spend your own credit, so they run only when you set dedicated keys (deliberately not `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`):
 
-```bash
-PI_LIVE_ANTHROPIC_KEY=… PI_LIVE_OPENAI_KEY=… swift test --package-path Packages/PromptImproverKit --filter LiveSmokeTests
-PI_LIVE_ANTHROPIC_KEY=… swift run --package-path Packages/PromptImproverKit prompt-eval smoke
-```
+Load the dedicated variables inside a subshell as described in [Evaluation](docs/EVALUATION.md#keys). Use `prompt-eval smoke` for the rewrite path or `PI_RUN_LIVE_SMOKE=1 swift test --package-path Packages/PromptImproverKit --filter LiveSmokeTests` for provider integration. Check the [shared budget](docs/EVALUATION.md#capped-comparison-campaign) first.
 
 ## Conventions
 

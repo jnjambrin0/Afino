@@ -74,7 +74,7 @@ struct HistoryView: View {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(visible.enumerated()), id: \.element.id) { index, entry in
                             HistoryRowView(
-                                content: HistoryRowFormatter.row(for: entry, library: controller.library, now: .now),
+                                content: HistoryRowFormatter.row(for: entry, library: controller.session.library, now: .now),
                                 isSelected: entry.id == history.selectedID
                             )
                             .id(entry.id)
@@ -125,6 +125,9 @@ struct HistoryRowView: View {
     var body: some View {
         HStack(spacing: EmberDesign.Spacing.m) {
             EMonogramTile(content.monogram)
+                .help(Text(verbatim: content.targetName))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: PanelStrings.targetAccessibility(content.targetName)))
                 .foregroundStyle(isSelected ? AnyShapeStyle(EmberDesign.Selection.foreground) : AnyShapeStyle(.primary))
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: content.title)

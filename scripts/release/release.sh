@@ -17,6 +17,9 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 source "$SCRIPT_DIR/common.sh"
 
 load_release_config
+RELEASE_TAG="${RELEASE_TAG:-$(git -C "$REPO_ROOT" describe --tags --exact-match 2>/dev/null || true)}"
+assert_release_checkout "$RELEASE_TAG"
+export RELEASE_TAG
 reset_release_state
 
 run_stage() {

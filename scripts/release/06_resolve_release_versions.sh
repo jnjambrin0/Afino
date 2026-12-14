@@ -19,7 +19,7 @@ if [[ -z "$release_tag" ]]; then
   release_tag="$(git -C "$REPO_ROOT" describe --tags --exact-match 2>/dev/null || true)"
 fi
 [[ -n "$release_tag" ]] || die "RELEASE_TAG is required (or run from an exact release tag checkout)."
-[[ "$release_tag" =~ ^v[0-9]+([.][0-9]+){0,2}$ ]] || die "Invalid RELEASE_TAG format: $release_tag (expected vX, vX.Y, or vX.Y.Z)"
+assert_release_checkout "$release_tag"
 
 short_version="${release_tag#v}"
 
@@ -27,12 +27,12 @@ appcast_path="$UPDATES_DIR/appcast.xml"
 highest_version=""
 if [[ -f "$appcast_path" ]]; then
   highest_version="$(
-    python3 - <<'PY' "$appcast_path"
+    python3 - <<'PY' "$appcast_path" "$short_version"
 import re
 import sys
 import xml.etree.ElementTree as ET
 
-appcast_path = sys.argv[1]
+appcast_path, requested = sys.argv[1:]
 pattern = re.compile(r'^[0-9]+(?:\.[0-9]+){0,2}$')
 
 def parse_version(raw: str):
@@ -59,6 +59,11 @@ best = None
 
 for item in root.findall('.//item'):
     enclosure = item.find('enclosure')
+    short = child_value(item, 'shortVersionString')
+    if not short and enclosure is not None:
+        short = attr_value(enclosure, 'shortVersionString')
+    if short and pattern.fullmatch(short) and parse_version(short) >= parse_version(requested):
+        sys.exit(f"[release] ERROR: version {requested} must be newer than published version {short}.")
     version = None
     if enclosure is not None:
         version = attr_value(enclosure, 'version')
@@ -104,6 +109,7 @@ if [[ -n "${RELEASE_MIN_BUILD:-}" && "$next_build_version" =~ ^[0-9]+$ && "$next
 fi
 
 write_release_state RELEASE_TAG "$release_tag"
+write_release_state RELEASE_SOURCE_COMMIT "$RELEASE_SOURCE_COMMIT"
 write_release_state RELEASE_SHORT_VERSION_OVERRIDE "$short_version"
 write_release_state RELEASE_BUILD_VERSION_OVERRIDE "$next_build_version"
 

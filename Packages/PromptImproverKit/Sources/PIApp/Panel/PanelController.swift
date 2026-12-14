@@ -78,7 +78,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     let session: ImproveSession
     let settings: SettingsModel
     let vault: CredentialVault
-    var library: TargetPackLibrary { session.library }
+    var library: TargetPackLibrary { session.visibleLibrary }
 
     private(set) var isPresented = false
     let dependencies: PanelDependencies
@@ -306,6 +306,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         applyPendingFocus()
         activator.activate()
         panel.makeKeyAndOrderFront(nil)
+        presentQuestionsIfNeeded()
         PanelMotion.appear(panel, surface: surface, reduceMotion: reduceMotion)
         installEventMonitors()
         showMetrics.panelOrderedIn(on: panel.screen ?? NSScreen.main, pressedAt: pressedAt)
@@ -317,6 +318,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     func dismiss(_ reason: PanelDismissReason) {
         guard isPresented else { return }
         isPresented = false
+        if let sheet = panel.attachedSheet { panel.endSheet(sheet, returnCode: .abort) }
         removeEventMonitors()
         showMetrics.cancel()
         closeMenu(animated: false)
@@ -544,7 +546,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     }
 
     private func handleLocalEvent(_ event: NSEvent) -> NSEvent? {
-        guard isPresented, !model.isConfirmingCopy else { return event }
+        guard isPresented, panel.attachedSheet == nil, !model.isConfirmingCopy else { return event }
         if event.type == .keyDown {
             guard event.window === panel else { return event }
             return handleKeyDown(event)

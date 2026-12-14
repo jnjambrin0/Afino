@@ -1,0 +1,31 @@
+{
+  "id": "es-excepcion",
+  "title": "Es excepcion",
+  "target": "generic",
+  "expectedLanguage": "es",
+  "draft": "Quiero que prepares un aviso de uso interno para las personas que trabajan en el archivo municipal. Se trata de un aviso sobre el nuevo horario de consulta de los viernes y tiene que poder leerse en el tablón de la sala. Evita cualquier referencia a información que no aparezca en este encargo.\n\nEl horario de consulta pasará a ser de 08:15 a 13:45 a partir del 14 de junio. Hay una excepción importante que tienes que dejar clara. Las personas que ya tengan una cita confirmada para después de las 13:45 podrán mantenerla únicamente si traen su justificante. Dara es la persona encargada de comprobar los justificantes. En ningún caso debe decirse que atenderemos sin cita.\n\nMe interesa mucho que se diferencie entre el horario de consulta y el horario de devolución de documentos. El de devolución sigue exactamente igual que antes. La sala Norte seguirá cerrada por obras hasta nuevo aviso. No incluyas teléfonos ni inventes una fecha de reapertura. El aviso debe estar redactado en español.",
+  "refine": "Shorter",
+  "mustContain": [
+    "Dara",
+    "Norte",
+    "08:15",
+    "13:45",
+    "14",
+    "junio",
+    "viernes",
+    "justificante",
+    "devolución",
+    "cita",
+    "obras"
+  ],
+  "mustMatch": [
+    "(?i)sin cita",
+    "(?i)(?:no |sin |ni |omit|evit).{0,30}teléfon",
+    "(?i)(?:no cambia|sin cambios|se mantiene|sigue|igual|invariable|no se modifica)"
+  ],
+  "preserveVerbatim": [],
+  "mustNotMatch": [],
+  "length": {
+    "shorterThanPreviousBy": 0.25
+  }
+}

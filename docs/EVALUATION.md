@@ -1,14 +1,14 @@
 # Evaluating the prompt engine
 
-`prompt-eval` measures the prompt engine: whether it is good enough to ship, and which models the presets should use. It runs the code that ships, unchanged: the bundled `core.txt` and target packs through `PromptComposer`, requests built exactly as `ImproveSession` builds them, the real `AnthropicProvider` and `OpenAIProvider` clients, and `OutputPostProcessor` on every reply. It then checks each output deterministically, optionally has a second model grade it against a rubric, measures latency, and writes a report with a ship-gate verdict.
+The CLI exercises the normal rewrite and refinement path with the same composer, request builder, streaming clients and output processor as the app. It measures latency, checks fidelity and optionally grades prompts. Paid runs disable transport retries and server fallback. The answer comparison mode tests the downstream text separately. Use `structured` to test grouped questions and a switch to Codex. Panel interactions, the code and template clipboard safeguard and external destination tools need separate tests.
 
 It is an executable in the Swift package (`Packages/PromptImproverKit`, target `PromptEval`, product `prompt-eval`). It is never part of `swift test` and never linked into the app.
 
-> **It spends your own API credit.** Every mode except `list` and `check` sends real requests with your keys. The tool prints what it will send and a rough cost, and asks before sending anything (unless you pass `--yes`).
+> **Paid modes** include `smoke`, `full`, `sweep`, `structured` and `compare --live`. Use dedicated evaluation keys only. The other modes run offline. Live Swift smoke tests share the CLI ledger and also require `PI_RUN_LIVE_SMOKE=1`. Recording raw API fixtures holds the maximum reservation for each extra call.
 
 ## Keys
 
-Keys are read only from two environment variables:
+The CLI reads two dedicated environment variables.
 
 | Variable | Provider |
 |---|---|
@@ -17,9 +17,19 @@ Keys are read only from two environment variables:
 
 These are deliberately not `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`: a key you exported for other tools never makes this one spend money by accident. Only the providers with a key run. Keys are never printed or written to the output folder. Without any key, every network mode stops with exit status 2.
 
+Keep the complete value in a password manager or a generic password item in macOS Keychain Access. For example, use the service `afino-testing` and account `openai` or `anthropic`. Edit the password in the secure macOS field. The interactive `security add-generic-password -w` prompt can silently truncate long keys. Never paste the value into a command, a chat or a tracked file.
+
+To run from those dedicated items in a clean shell with tracing off, build first and use a subshell. A Keychain access prompt may appear. Leave out the other provider if you only need one.
+
 ```sh
-export PI_LIVE_ANTHROPIC_KEY=sk-ant-…   # either or both
-export PI_LIVE_OPENAI_KEY=sk-…
+swift build --package-path Packages/PromptImproverKit --product prompt-eval
+(
+  set +x
+  PI_LIVE_OPENAI_KEY="$(security find-generic-password -s afino-testing -a openai -w)" || exit 1
+  PI_LIVE_ANTHROPIC_KEY="$(security find-generic-password -s afino-testing -a anthropic -w)" || exit 1
+  export PI_LIVE_OPENAI_KEY PI_LIVE_ANTHROPIC_KEY
+  Packages/PromptImproverKit/.build/debug/prompt-eval smoke
+)
 ```
 
 ## Running it
@@ -30,15 +40,18 @@ Run from the repository root, so the default output folder (`./build/eval/<times
 swift run --package-path Packages/PromptImproverKit prompt-eval <mode> [options]
 ```
 
-| Mode | What it runs | Rough cost (both keys) |
+| Mode | Scope | API calls |
 |---|---|---|
 | `list` | Prints the fixtures, the shipped presets and the sweep candidates. Calls nothing, needs no key. | free |
-| `smoke` | The 8 fixtures marked `inSmoke` × the Balanced preset of each provider, 1 repetition, no judge. A quick health check after changing `core.txt`, a pack or the provider code. | ≈ $0.20 (≈ $0.90 with `--judge`) |
-| `full` | Every fixture × its target × Fast, Balanced and Quality per provider, 3 repetitions, with the judge. **This is the ship decision.** | ≈ $39 (≈ $14 with `--no-judge`); one provider ≈ $15 |
-| `sweep` | Every fixture × the 13 candidate configurations below, 3 repetitions, with the judge. Used to choose the preset defaults. | ≈ $80 (≈ $25 with `--no-judge`) |
+| `smoke` | Eight cases per provider on Balanced, one repetition, ungraded by default. | paid |
+| `full` | 35 fixtures × 6 presets × 3 repetitions with a judge for full coverage. | paid |
+| `sweep` | 18 configurations, 3 repetitions, judged by default. | paid |
+| `structured --provider openai` or `anthropic` followed by `--out new-folder` | Up to six Balanced calls. Check clear and ambiguous tasks, partial answers, revision and target change in `journey.json`. | paid |
+| `budget` | Show the current campaign balance and unresolved reservations. | free |
+| `compare` | Match existing rewrites. Only `--live` sends them to a respondent. | free or paid |
 | `check <results.jsonl>` | Re-runs the deterministic checks over saved outputs with the current fixtures and checks, and rewrites the summary. Calls nothing. | free |
 
-The costs are the tool's own estimates (four characters a token, a reasoning allowance per effort, no caching discount, the built-in price table), so they lean high; the plan it prints before each run is the figure to trust. The judge (Opus at medium effort) is most of the cost of `full` and `sweep`.
+The plan estimates uncached usage. The invoice may differ. The app and CLI share [rates](../Packages/PromptImproverKit/Sources/PIProviders/Catalog/Pricing.swift). The CLI deliberately uses the reviewed bundled version for reproducibility. Recheck [OpenAI](https://developers.openai.com/api/docs/pricing) and [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) before a paid campaign.
 
 Options:
 
@@ -46,6 +59,9 @@ Options:
 |---|---|
 | `--provider anthropic\|openai\|all` | Which providers to run (default `all` that have a key). |
 | `--fixtures id,id` | Only these fixtures (ids from `list`). |
+| `--configs id,id` | Select exact IDs for the mode, e.g. `openai/balanced` in `full` or `openai/gpt-6.3-astra/medium` in `sweep`. |
+| `--no-probes` | Skip the extra cache calls during development. This cannot certify coverage. |
+| `--reference directory` | Read `core.txt` and `Packs` from an extracted version for a paired comparison. |
 | `--repetitions N` | Repetitions per fixture and configuration (defaults: smoke 1, full and sweep 3). |
 | `--out <dir>` | Output folder (default `./build/eval/<timestamp>`). A folder that already holds a `results.jsonl` is refused, so a paid run is never overwritten. |
 | `--judge` / `--no-judge` | Grade with the rubric judge (default on for `full` and `sweep`, off for `smoke`). |
@@ -55,7 +71,7 @@ Options:
 Examples:
 
 ```sh
-# Did my change to core.txt break anything obvious? (about 20 cents)
+# Quick paid smoke test
 swift run --package-path Packages/PromptImproverKit prompt-eval smoke
 
 # One fixture, one provider, graded, without the prompt.
@@ -78,9 +94,55 @@ The shipped presets come from [`ModelCatalog`](../Packages/PromptImproverKit/Sou
 |---|---|---|
 | Fast | `claude-haiku-5-5`, thinking off, effort low | `gpt-6-luna`, effort none |
 | Balanced | `claude-sonnet-5-5`, effort low | `gpt-6.2-sol`, effort low |
-| Quality | `claude-opus-5-5`, effort medium | `gpt-6.2-astra`, effort medium |
+| Quality | `claude-opus-5-5`, effort medium | `gpt-6.3-astra`, effort medium |
 
-The sweep compares: Anthropic `haiku-5-5` low with thinking off, `haiku-5-5` low with adaptive thinking, `sonnet-5-5` low and medium, `opus-5-5` low and medium; OpenAI `gpt-6-luna` none and low, `gpt-6.1-terra` low, `gpt-6.2-sol` low and medium, `gpt-6.2-astra` low and medium. Runs are interleaved in time (repetition, then fixture, then configuration), so a slow spell at an API hits every configuration alike. Candidates identical to a shipped preset are marked as such and gated.
+The 18 configurations include Claude Fable 5.2 at medium effort, GPT-6.3 Astra and 6.2 Astra at low and medium effort, Terra and Sol alternatives, Luna and the Claude candidates. Run `list` for the precise current combinations. Freeze the engine when comparing guides. Freeze the guide when comparing engines.
+
+## Focused studies
+
+Use `full --compression` to replay an identical assistant version on every engine. Each job sends the original draft, the fixed assistant text and a shortening request in one engine call. The rubric sees the request. For downstream `compare`, the respondent receives the original prompt alone. It never receives the button label as part of the task. Word counts exclude Markdown tokens with no letters or numbers. The editable length target excludes protected fenced content. The checks still count the whole deliverable.
+
+The first four inputs calibrate the editor. The next four test other constraints. Report `stress-es` and `stress-en` separately. They repeat context around a unique exception and are intentionally much easier to compress. Do not mix their compression ratios with normal copy.
+
+Use `full --contrasts` to test six pairs with opposite scope, including a preferred versus mandatory year and a document-only versus online task. Check both halves of each pair. The studies are mutually exclusive. Both disable cache probes, preserve the mode in `run.json` and return an incomplete or failing verdict even when all of their checks pass. Use `check` with the neighboring `run.json` to re-score locally. The standard release grid is unchanged.
+
+```sh
+# Paid when confirmed. Use a new directory for each run.
+bin=Packages/PromptImproverKit/.build/debug/prompt-eval
+"$bin" full --compression --fixtures en-boulder,es-entrega,en-audit,es-macro,es-excepcion,en-brief,es-fuentes,en-dense --repetitions 1 --judge
+"$bin" full --contrasts --repetitions 1 --judge
+```
+
+The shortening report separates completion, median reduction, checks, local review, loss coverage and joint success. Loss coverage counts how many completed outputs with a negative `nothing_lost` grade also triggered a local warning. It excludes missing grades. A dash means no graded losses. A warning and a grade can refer to different details of the same output. The last column needs the checks, no clipboard warning and three favorable grades for intent, additions and losses. It reports the number graded. A shorter result can change a requirement even when all literal checks pass.
+
+New runs record a SHA-256 digest of the rubric, selected synthetic inputs and rendered prompt instructions. Draft IDs are normalized. For two-turn scenarios the draft stands in for a variable first reply. This identifies changes to the instructions exercised by these inputs. It does not authenticate the binary, the saved output or the provider's runtime. Offline rechecks retain the original digest and flag a missing or different one. A stale recheck cannot certify new instructions.
+
+## Capped comparison campaign
+
+The [pilot](EVALUACION-REAL-AFINO.md) and [expanded December evaluation](AFINO-PREPUBLICACION.md) cover the model change, failures, blinded answers and spending.
+
+Run `prompt-eval budget` offline to see total bookings, outstanding reservations and remaining credit. Each report shows known engine and grader costs separately from the campaign ledger. Configuration costs omit the extra cache probes and downstream comparison calls, which also draw on the shared budget.
+
+The December 2026 campaign has **one USD 50 limit** shared by engines, answers, judges, repeat grades and cache probes. This cumulative allowance includes the original pilot. Increasing the limit retains the booked amounts and outstanding reservations. Start with one provider and a small set. A full grid can exceed the remaining budget.
+
+`EvaluationBudget` locks `~/Library/Application Support/AfinoEvaluation/2026-12/budget.json` through a sibling lock file. Every live attempt reserves a conservative maximum using UTF-8 bytes plus framing, the higher price tier, cache creation, the output ceiling and 25% margin. Known usage replaces the reservation with a padded estimate. Unknown usage or a different served model keeps the reservation pending. A malformed ledger, unknown rate or insufficient balance blocks new sends. Reconcile against provider billing before releasing any pending amount. Never delete or reset a ledger to continue a run. A local estimate cannot enforce a provider invoice limit if prices or account terms change.
+
+Use synthetic data only. Extract **just** the 1.0.2 prompt resources. The current CLI, transport, limits and tariffs stay the same on both sides. The command below uses the shared smoke fixtures, since the four new destinations have no 1.0.2 guide.
+
+```bash
+mkdir -p build/reference-102
+git archive v1.0.2:Packages/PromptImproverKit/Sources/PIPrompts/Resources | tar -xf - -C build/reference-102
+bin=Packages/PromptImproverKit/.build/debug/prompt-eval
+"$bin" smoke --provider openai --reference build/reference-102 --out build/eval/old
+"$bin" smoke --provider openai --out build/eval/new
+"$bin" compare build/eval/old/results.jsonl build/eval/new/results.jsonl build/eval/pairs
+"$bin" compare build/eval/old/results.jsonl build/eval/new/results.jsonl build/eval/review --live openai
+python3 scripts/score-answers.py build/eval/review
+```
+
+The first two runs and the fourth command using the binary spend credit. Each asks for confirmation. Use fresh folders. The offline comparison joins completed rows by fixture, full configuration and repetition. It reports unmatched counts and writes both measurements to `pairs.json`. Live mode sends all matched prompts, including the original draft with any revision, to the same Balanced respondent with a 4,096-token ceiling and no tools. The order is shuffled within each case. A failed or mixed triplet stops the run. No API key for the destination is needed.
+
+Before running the scoring script, give the reviewer only `blind.json`. Fill the three scores from 1 (wrong task) through 5 (complete, accurate, usable), with omissions and inventions at the same positions. Include changes of permission in the latter. Inspect every serious failure. Keep `key.json` separate until scoring. The script reports wins, ties, losses and means per engine profile. Inspect time to first text, total time and usage in the paired runs and respondent measurements separately. A respondent API run does not establish how another product behaves with its own tools.
 
 ## What each run does
 
@@ -115,7 +177,7 @@ Every run gets the generic checks; the rest apply when the fixture asks for them
 
 ## The rubric judge
 
-With `--judge`, a second model grades each completed output: `claude-opus-5-5` at medium effort when an Anthropic key is set, with a stable 20 % sample cross-checked by `gpt-6.2-sol` when an OpenAI key is also set (to limit same-family bias); `gpt-6.2-sol` alone when only an OpenAI key is set. The judge sees the draft, the target, the target's guidance, any revision request or preference, and the output, never the engine's system prompt. It answers in JSON with a pass or fail and a one-line reason for each criterion, and an overall score from 1 to 5:
+With `--judge`, a second model grades each completed output: `claude-opus-5-5` at medium effort when Anthropic is included, with a stable 20 % sample cross-checked by `gpt-6.2-sol` when OpenAI is also included (to limit same-family bias); `gpt-6.2-sol` alone when running only OpenAI. The judge sees the draft, the target, the target's guidance, any revision request, previous version and preference, and the output, never the engine's system prompt. It answers in JSON with a pass or fail and a one-line reason for each criterion, and an overall score from 1 to 5:
 
 `is_a_prompt_not_an_answer`, `intent_preserved`, `nothing_invented`, `nothing_lost`, `proportionate`, `fits_target_guidance`, `usable_with_zero_context`, `clean_output`.
 
@@ -142,7 +204,7 @@ The reply is parsed leniently, and an unusable verdict (a failed request or a re
 
 ## The ship gate
 
-The app ships only when `prompt-eval full --judge` (3 repetitions, both providers) passes. For every shipped preset:
+A smoke run, a partial grid, an ungraded run and an incomplete re-check cannot certify the release. Coverage is computed from actual fixture, configuration and repetition records. The app ships only when `prompt-eval full --judge` (3 repetitions, both providers) passes. For every shipped preset:
 
 - zero deterministic failures across all repetitions, including the cache checks (warnings are fine);
 - the judge's `is_a_prompt_not_an_answer` at 100 %;
@@ -177,7 +239,7 @@ Fixtures are JSON files in [`Sources/PromptEval/Fixtures/`](../Packages/PromptIm
 | `id` | yes | Unique, lowercase with hyphens. |
 | `title` | yes | One line, shown by `list`. |
 | `draft` | yes (unless `variantOf`) | What the person typed, exactly. |
-| `target` | yes (unless `variantOf`) | `claude`, `gpt`, `gemini` or `generic`. |
+| `target` | yes (unless `variantOf`) | `claude`, `gpt`, `gemini`, `generic`, `codex`, `claude-code`, `perplexity` or `grok`. |
 | `expectedLanguage` | yes | `en`, `es`, … or `und` to skip the language check. |
 | `variantOf` | no | Base fixture whose `draft` and `target` this one reuses (for refinement and preference scenarios). |
 | `preferences` | no | `{"customInstructions": "…", "language": "english"}` as Settings would send them. |
@@ -191,10 +253,10 @@ Fixtures are JSON files in [`Sources/PromptEval/Fixtures/`](../Packages/PromptIm
 | `codeBlocks` | no | The exact number of fenced code blocks. |
 | `maxListItems` | no | The most list-item lines allowed. |
 | `minSimilarityToDraft` | no | 0–1, for drafts that are already good. |
-| `inSmoke` | no | Include in `smoke` (keep it at 8, covering every target). |
+| `inSmoke` | no | Include in `smoke` (keep it at 8, covering the four original targets). |
 | `notes` | no | Why the fixture exists and what a good output does. |
 
-Then run `swift test --package-path Packages/PromptImproverKit --filter PromptEvalTests`: the schema tests check that every fixture decodes, ids are unique, targets exist, patterns compile, drafts are submittable, `preserveVerbatim` strings occur in the draft, refinements have a relative length rule, smoke has 8 fixtures covering every target, and the canary phrases still occur in `core.txt`. Finally, try the fixture cheaply:
+Then run `swift test --package-path Packages/PromptImproverKit --filter PromptEvalTests`: the schema tests check that every fixture decodes, ids are unique, targets exist, patterns compile, drafts are submittable, `preserveVerbatim` strings occur in the draft, refinements have a relative length rule, smoke has 8 fixtures covering the four original targets, and the canary phrases still occur in `core.txt`. Finally, try the fixture cheaply:
 
 ```sh
 swift run --package-path Packages/PromptImproverKit prompt-eval smoke --fixtures my-new-id --provider anthropic --judge

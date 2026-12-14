@@ -63,6 +63,26 @@ struct StatisticsAndGateTests {
     // MARK: - Statistics
 
     @Test
+    func reviewCoverageCountsOnlyUsableGradesAndCompletedRevisions() {
+        var caught = Self.record(failing: ["nothing_lost"])
+        caught.firstOutput = "Meet at 09:00."
+        caught.output = "Meet."
+        var missed = caught
+        missed.firstOutput = "Meet at the main entrance."
+        var extra = caught
+        extra.judge = Self.record().judge
+        var ungraded = caught
+        ungraded.judge = nil
+        var incomplete = caught
+        incomplete.turns = Self.record(complete: false).turns
+        let stats = SummaryWriter.revisionTable([caught, missed, extra, ungraded, incomplete]).joined(separator: "\n")
+        #expect(stats.contains("Losses flagged / graded losses"))
+        #expect(stats.contains("| 3 | 1/2 | 0/3 |"))
+        let noLoss = SummaryWriter.revisionTable([extra]).joined(separator: "\n")
+        #expect(noLoss.contains("| 1 | — | 0/1 |"))
+    }
+
+    @Test
     func percentilesInterpolate() throws {
         #expect(Statistics.percentile([1, 2, 3, 4], 0.5) == 2.5)
         #expect(abs(try #require(Statistics.percentile([1, 2, 3, 4], 0.9)) - 3.7) < 1e-9)
@@ -73,6 +93,17 @@ struct StatisticsAndGateTests {
         #expect(Statistics.mean([1, 2, 6]) == 3)
         #expect(Statistics.rate(1, of: 4) == 0.25)
         #expect(Statistics.rate(0, of: 0) == nil)
+    }
+
+    @Test
+    func priceUsesTheReturnedModelAndDoesNotGuessUnknownRates() {
+        var row = Self.record()
+        row.turns[0].measurement.servedModel = "claude-opus-5-5"
+        #expect(Self.stats([row]).engineCost == 0.014)
+        row.turns[0].measurement.servedModel = "unknown"
+        #expect(Self.stats([row]).engineCost == nil)
+        #expect(Self.stats([row]).missingCosts == 1)
+        #expect(SummaryWriter.configurationTable([Self.stats([row])]).joined().contains("incomplete"))
     }
 
     @Test
@@ -117,6 +148,28 @@ struct StatisticsAndGateTests {
     }
 
     // MARK: - Gate
+
+    @Test
+    func cacheEvidenceIsRequiredEvenWithACompleteGrid() throws {
+        let harness = try EndToEndTests.Harness()
+        let cli = harness.cli(environment: [:])
+        let library = try FixtureLibrary.bundled()
+        let ids = library.fixtures.map(\.id)
+        let configs = ProviderID.allCases.flatMap(EvalConfiguration.shippedPresets(for:))
+        let rows = configs.flatMap { config in ids.flatMap { id in
+            (1...3).map { Self.record(id, config, repetition: $0) }
+        } }
+        let info = RunInfo(mode: "full", startedAt: .now, finishedAt: .now, repetitions: 3, fixtureIDs: ids,
+                           configurations: configs, judgeModel: "synthetic", crossCheckModel: nil)
+        let checks = configs.map { ConfigurationCheck(configurationID: $0.id, name: ConfigurationChecks.Name.cacheRead,
+                                                      status: .warning, detail: "No read") }
+        let complete = try cli.writeSummary(info: info, records: rows, configurationChecks: checks,
+                                            library: library, notes: [], directory: harness.directory)
+        #expect(complete.verdict == .pass)
+        let missing = try cli.writeSummary(info: info, records: rows, configurationChecks: Array(checks.dropLast()),
+                                           library: library, notes: [], directory: harness.directory)
+        #expect(missing.verdict == .incomplete)
+    }
 
     @Test
     func cleanRunsPass() {

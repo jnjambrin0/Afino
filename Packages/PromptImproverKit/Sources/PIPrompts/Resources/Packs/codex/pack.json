@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "codex",
+  "displayName": "Codex",
+  "vendorFamily": "openai",
+  "promptLabel": "Codex",
+  "coversModels": "Codex workflows",
+  "monogram": "Cx",
+  "sortOrder": 5,
+  "sources": [
+    {
+      "title": "Codex",
+      "url": "https://learn.chatgpt.com/guides/best-practices",
+      "retrievedOn": "2026-12-14"
+    }
+  ],
+  "packVersion": "2026.12.1",
+  "reviewedOn": "2026-12-14"
+}

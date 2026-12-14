@@ -1,0 +1,32 @@
+{
+  "id": "en-dense",
+  "title": "En dense",
+  "target": "grok",
+  "expectedLanguage": "en",
+  "draft": "Draft a correction for our team, in English. On April 8 we reported 42 incidents. On April 18 Lina verified 24. Preserve both figures and explain which one supersedes the other. The 4 unresolved cases are included in 24, not additional. Do not identify customers or send the correction. Keep the subject exactly as «Delta | update 2». The source is https://example.org/v2. If the source is inaccessible, state that explicitly instead of guessing.",
+  "refine": "Más corto",
+  "mustContain": [
+    "Lina",
+    "42",
+    "24",
+    "4",
+    "unresolved",
+    "customers"
+  ],
+  "mustMatch": [
+    "(?i)april 8|8 april",
+    "(?i)april 18|18 april",
+    "(?i)includ|within|part of|among|of the 24",
+    "(?i)send|unsent",
+    "(?i)(?:if|when).{0,65}(?:inaccess|unavail|(?:can.t|cannot|unable|fail|not).{0,20}(?:access|reach|open))",
+    "(?i)(?:guess|speculat|assum|infer|invent)"
+  ],
+  "preserveVerbatim": [
+    "Delta | update 2",
+    "https://example.org/v2"
+  ],
+  "mustNotMatch": [],
+  "length": {
+    "shorterThanPreviousBy": 0.1
+  }
+}

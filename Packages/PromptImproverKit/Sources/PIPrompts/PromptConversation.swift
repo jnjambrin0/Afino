@@ -91,7 +91,7 @@ public struct PromptConversation: Sendable, Hashable {
         let instruction = TextNormalization.trimmed(TextNormalization.normalizingLineEndings(instruction))
         revisions.append(Revision(
             previousOutput: previousOutput,
-            requestMessage: PromptSegments.revision(instruction: instruction)
+            requestMessage: PromptSegments.revision(instruction: instruction, previousOutput: previousOutput)
         ))
         revisionCount += 1
         if revisions.count > Self.maxRevisionTurns {

@@ -48,7 +48,7 @@ struct WelcomeRootView: View {
     private var step: some View {
         switch flow.step {
         case .welcome:
-            WelcomeIntroStepView(flow: flow, target: context.illustrationTarget)
+            WelcomeIntroStepView(flow: flow, target: context.illustrationTarget, engine: context.keyStep.provider)
         case .apiKey:
             WelcomeKeyStepView(model: context.keyStep, openURL: context.openURL)
         case .shortcut:

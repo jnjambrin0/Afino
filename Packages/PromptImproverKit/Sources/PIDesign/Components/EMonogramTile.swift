@@ -1,18 +1,15 @@
 import SwiftUI
 
-/// A monochrome identity mark: two letters ("Cl", "Gp") or an SF Symbol
-/// ("circle.dotted"). Never a third-party logo.
+/// A brand, an SF Symbol or a legacy pack's fallback letters.
 public enum EMonogram: Hashable, Sendable {
+    case brand(EBrandMark)
     /// Up to two letters, drawn as text.
     case letters(String)
     /// An SF Symbol name.
     case symbol(String)
 }
 
-/// An 18 × 18 pt tile (radius 5, `.fill.tertiary`) with a monogram. Decorative:
-/// the control it sits in carries the name. The glyph inherits the
-/// surrounding foreground style (primary, or the selection foreground on a
-/// highlighted menu row).
+/// Decorative, with a quiet tile only for fallback text and system symbols.
 public struct EMonogramTile: View {
     public let monogram: EMonogram
 
@@ -29,6 +26,17 @@ public struct EMonogramTile: View {
     }
 
     public var body: some View {
+        switch monogram {
+        case .brand(let mark):
+            EBrandIcon(mark)
+        case .letters(let letters):
+            fallback(Text(verbatim: letters))
+        case .symbol(let name):
+            fallback(Image(systemName: name).imageScale(.small))
+        }
+    }
+
+    private func fallback(_ glyph: some View) -> some View {
         glyph
             .font(EmberDesign.Typography.monogram)
             .lineLimit(1)
@@ -39,16 +47,5 @@ public struct EMonogramTile: View {
                     .fill(.fill.tertiary)
             )
             .accessibilityHidden(true)
-    }
-
-    @ViewBuilder
-    private var glyph: some View {
-        switch monogram {
-        case .letters(let letters):
-            Text(verbatim: letters)
-        case .symbol(let name):
-            Image(systemName: name)
-                .imageScale(.small)
-        }
     }
 }

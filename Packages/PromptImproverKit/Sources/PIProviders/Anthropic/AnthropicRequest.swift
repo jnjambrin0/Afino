@@ -25,7 +25,8 @@ enum AnthropicRequest {
         }
 
         struct OutputConfig: Encodable, Equatable {
-            var effort: String
+            var effort: String?
+            var format: ClarificationFormat?
         }
 
         struct Thinking: Encodable, Equatable {
@@ -52,13 +53,14 @@ enum AnthropicRequest {
             Body.SystemBlock(text: text, cacheControl: index == blocks.count - 1 ? Body.CacheControl() : nil)
         }
         let messages = try messages(from: request.turns)
-        let effort = request.effort.flatMap { $0 == .none ? nil : Body.OutputConfig(effort: $0.rawValue) }
+        let effort = request.effort.flatMap { $0 == .none ? nil : $0.rawValue }
+        let format = request.requestClarifications ? ClarificationFormat() : nil
         return Body(
             model: model,
             maxTokens: max(1, request.maxOutputTokens),
             system: system.isEmpty ? nil : system,
             messages: messages,
-            outputConfig: effort,
+            outputConfig: effort != nil || format != nil ? Body.OutputConfig(effort: effort, format: format) : nil,
             thinking: request.thinkingDisabled ? Body.Thinking(type: "disabled") : nil,
             fallbacks: request.serverSideFallback ? "default" : nil
         )
@@ -81,7 +83,16 @@ enum AnthropicRequest {
 
     static func encode(_ body: Body) throws(EngineFailure) -> Data {
         let encoder = JSONEncoder()
-        encoder.keyEncodingStrategy = .convertToSnakeCase
+        encoder.keyEncodingStrategy = .custom { path in
+            let key = path.last!
+            switch key.stringValue {
+            case "maxOutputTokens": return WireKey("max_output_tokens")
+            case "maxTokens": return WireKey("max_tokens")
+            case "cacheControl": return WireKey("cache_control")
+            case "outputConfig": return WireKey("output_config")
+            default: return key
+            }
+        }
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         do {
             return try encoder.encode(body)

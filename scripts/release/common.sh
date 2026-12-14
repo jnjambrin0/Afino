@@ -29,6 +29,66 @@ require_var() {
   fi
 }
 
+# A detached CI checkout may have the commit but no local tag. Prefer the
+# peeled commit of an annotated tag, falling back to a lightweight tag.
+upstream_tag_commit() {
+  local ref="refs/tags/$1"
+  git -C "$REPO_ROOT" ls-remote --exit-code origin "$ref" "$ref^{}" |
+    awk -v ref="$ref" '$2 == ref { tag=$1 } $2 == ref "^{}" { peeled=$1 }
+                       END { print (peeled ? peeled : tag) }'
+}
+
+assert_release_checkout() {
+  local tag="$1" expected="${2:-}" changes head tagged
+  [[ "$tag" =~ ^v[0-9]+([.][0-9]+){0,2}$ ]] || die "Expected a release tag vX, vX.Y or vX.Y.Z."
+  changes="$(git -C "$REPO_ROOT" status --porcelain --untracked-files=normal)" || die "Cannot inspect release checkout."
+  [[ -z "$changes" ]] || die "Release checkout has uncommitted changes or untracked files."
+  head="$(git -C "$REPO_ROOT" rev-parse --verify HEAD)" || die "Cannot resolve HEAD."
+  if ! tagged="$(git -C "$REPO_ROOT" rev-parse --verify "refs/tags/$tag^{commit}" 2>/dev/null)"; then
+    tagged="$(upstream_tag_commit "$tag")" || die "Cannot verify release tag $tag."
+  fi
+  [[ "$tagged" == "$head" && "${expected:-$head}" == "$head" ]] || die "Release tag, checkout and prepared commit must agree."
+  RELEASE_SOURCE_COMMIT="$head"
+}
+
+# A retry after uploading but before pushing Pages must reuse the exact same
+# bytes. Never delete or overwrite a different image, including a legacy one.
+check_release_assets() {
+  local scratch="$1" name
+  verified_asset_names="$(gh release view "$release_tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')" \
+    || die "Cannot inspect GitHub release assets."
+  upload_needed=yes
+  while IFS= read -r name; do
+    if [[ "$name" == "$public_dmg_name" ]]; then
+      upload_needed=no
+    elif ! is_legacy_numbered_dmg_asset "$name"; then
+      continue
+    fi
+    gh release download "$release_tag" --repo "$GITHUB_REPOSITORY" --pattern "$name" --output - >"$scratch" \
+      || die "Cannot verify existing asset $name."
+    cmp -s "$public_dmg_path" "$scratch" || die "Release asset $name already exists with different contents."
+  done <<<"$verified_asset_names"
+}
+
+is_legacy_numbered_dmg_asset() {
+  local name="$1" suffix
+  [[ "$name" == "${APP_NAME}-"*.dmg ]] || return 1
+  suffix="${name#"$APP_NAME"-}"
+  [[ "${suffix%.dmg}" =~ ^[0-9]+([.][0-9]+){0,2}$ ]]
+}
+
+# Compare just the feed tree: unrelated catalog updates on Pages are safe.
+# An identical tree after an interrupted push is an idempotent retry.
+assert_feed_base() {
+  require_var RELEASE_FEED_TREE
+  [[ "$1" == "$RELEASE_FEED_TREE" ]] || diff -qr "$2" "$3" >/dev/null \
+    || die "Published feed changed after synchronization. Do not overwrite it."
+}
+
+file_digest() {
+  shasum -a 256 <"$1" | awk '{print $1}'
+}
+
 resolve_sparkle_bin() {
   local candidate=""
 
@@ -99,9 +159,11 @@ load_release_config() {
 }
 
 load_release_state() {
+  local requested="${RELEASE_TAG:-}"
   if [[ -f "$RELEASE_STATE_FILE" ]]; then
     # shellcheck disable=SC1090
     source "$RELEASE_STATE_FILE"
+    [[ -z "$requested" || "$requested" == "${RELEASE_TAG:-}" ]] || die "Requested tag differs from saved release state."
   fi
 }
 

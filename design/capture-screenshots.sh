@@ -83,7 +83,7 @@ shoot() {
   shift
   local start pid line id onscreen scene at
   start=$(date +%s)
-  open -n "$APP" --args --in-memory-secrets -AppleLanguages "(en)" "$@"
+  open -n "$APP" --args --in-memory-secrets --demo-no-clipboard -AppleLanguages "(en)" "$@"
   for shot in "${shots[@]}"; do
     scene="${shot%%=*}"; at="${shot#*=}"
     while [ $(( $(date +%s) - start )) -lt "$at" ]; do sleep 0.2; done

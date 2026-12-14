@@ -80,9 +80,12 @@ public struct OpenAIProvider: PromptEngineProvider {
             throw EngineFailure(.malformedResponse, provider: .openai)
         }
         return list["data"].array
-            .compactMap { $0["id"].string }
-            .filter(Self.isTextModel)
-            .map { RemoteModel(id: $0) }
+            .compactMap { item in
+                guard let id = item["id"].string, Self.isTextModel(id) else { return nil }
+                var model = RemoteModel(id: id)
+                model.shutdownDate = item["shutdown_date"].string
+                return model
+            }
     }
 
     public func prewarm() async {

@@ -7,6 +7,8 @@ nonisolated enum PanelAccessibilityID {
     static let status = "panel.status"
     static let versionStepper = "panel.versions"
     static let result = "panel.result"
+    static let comparisonBase = "panel.compare.base"
+    static let comparisonResult = "panel.compare.result"
     static let errorBlock = "panel.error"
     static let notice = "panel.notice"
     static let footer = "panel.footer"

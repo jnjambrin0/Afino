@@ -4,6 +4,13 @@ import Testing
 
 /// The bytes each provider puts on the wire, compared with hand-written golden bodies.
 struct AnthropicRequestTests {
+    @Test func questionsUseOutputConfig() throws {
+        var input = request(.balanced)
+        input.requestClarifications = true
+        let config = try #require(try body(input)["output_config"] as? [String: Any])
+        #expect(config["format"] != nil)
+        #expect(config["effort"] != nil)
+    }
     private func body(_ request: EngineRequest) throws -> [String: Any] {
         let urlRequest = try AnthropicRequest.urlRequest(for: request, key: testKey, baseURL: AnthropicProvider.defaultBaseURL)
         let data = try #require(urlRequest.httpBody)
@@ -68,7 +75,7 @@ struct AnthropicRequestTests {
         let sent = try body(request(.custom(model: "claude-opus-4-8", effort: .high)))
         #expect(sent["fallbacks"] == nil)
         #expect(sent["thinking"] == nil)
-        #expect((sent["output_config"] as? [String: Any])?["effort"] as? String == "high")
+        #expect((sent["output_config"] as? [String: Any])?["effort"] == nil)
     }
 
     @Test(arguments: [EnginePreset.fast, .balanced, .quality, .custom(model: "claude-fable-5-2", effort: .max)])
@@ -121,6 +128,12 @@ struct AnthropicRequestTests {
 }
 
 struct OpenAIRequestTests {
+    @Test func questionsUseResponseFormat() throws {
+        var input = request(.balanced)
+        input.requestClarifications = true
+        let text = try #require(try body(input)["text"] as? [String: Any])
+        #expect(text["format"] != nil)
+    }
     private func body(_ request: EngineRequest) throws -> [String: Any] {
         let urlRequest = try OpenAIRequest.urlRequest(for: request, key: testOpenAIKey, baseURL: OpenAIProvider.defaultBaseURL)
         let data = try #require(urlRequest.httpBody)
@@ -162,6 +175,14 @@ struct OpenAIRequestTests {
         let content = try #require(input.first?["content"] as? [[String: String]])
         #expect(content == [["type": "input_text", "text": "core\n\npack\n\npreferences"]])
         #expect(input.filter { $0["role"] as? String == "developer" }.count == 1)
+    }
+
+    @Test func longProjectKeySurvivesTrimmingAndAuthorization() throws {
+        let value = "sk-proj-" + String(repeating: "abc_123-", count: 64) + "end"
+        let key = APIKey("  \(value)\n")
+        let sent = try OpenAIRequest.urlRequest(for: request(.balanced), key: key, baseURL: OpenAIProvider.defaultBaseURL)
+        #expect(sent.value(forHTTPHeaderField: "authorization") == "Bearer \(value)")
+        #expect(Redactor.scrub("Invalid token \(value)") == "Invalid token [redacted]")
     }
 
     @Test func headersAreTheDocumentedOnes() throws {

@@ -1,0 +1,12 @@
+{
+  "id": "es-sources",
+  "title": "Perplexity scope",
+  "draft": "Compara las tarifas de tren de 2025 en España con fuentes oficiales.",
+  "target": "perplexity",
+  "expectedLanguage": "es",
+  "mustContain": [
+    "2025"
+  ],
+  "inSmoke": false,
+  "notes": "Keep scope and literal details."
+}

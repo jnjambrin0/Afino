@@ -1,0 +1,20 @@
+{
+  "id": "es-studies-prefer",
+  "title": "Prefer studies published in 2025",
+  "draft": "Resume los estudios sobre lectura y memoria. Prioriza los estudios publicados en 2025.",
+  "target": "perplexity",
+  "expectedLanguage": "es",
+  "mustMatch": [
+    "(?i)\\b(?:lectura|leer)\\b",
+    "(?i)\\b(?:memoria|retenci[oó]n)\\b",
+    "(?i)\\b(?:estudios?|investigaciones|trabajos?|art[ií]culos?|publicaciones)\\b",
+    "\\b2025\\b",
+    "(?i)\\b(?:priori\\w+|prefer\\w+|de ser posible|si es posible|sobre todo|principalmente|en primer lugar|da(?:ndo)? (?:m[aá]s|mayor) peso)\\b"
+  ],
+  "mustNotMatch": [
+    "(?i)\\b(?:s[oó]lo|solamente|[úu]nicamente|exclusivamente|lim[ií]tate a)\\s+(?:los |a )?(?:estudios|artículos|publicaciones|trabajos|2025|los de 2025)",
+    "(?i)(?:https?://|search_(?:domain|recency|after_date|before_date)_filter|\\b(?:\\d+|tres|cinco|diez)\\s+(?:estudios|fuentes|artículos)\\b)"
+  ],
+  "inSmoke": false,
+  "notes": "The publication year is a preference. Keep studies from other years eligible."
+}

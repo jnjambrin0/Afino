@@ -128,6 +128,7 @@ struct SettingsInteractionSnapshotTests {
         driver.spin(0.15)
         try driver.capture("\(name)-general-press-select")
         driver.mouseUp(at: NSPoint(x: 4, y: 4))
+        driver.scrollPane(toEnd: true)
         driver.move(to: try driver.point(of: text("settings.general.theme.light")))
         driver.spin(0.2)
         try driver.capture("\(name)-general-hover-chip")
@@ -135,6 +136,7 @@ struct SettingsInteractionSnapshotTests {
         driver.spin(0.15)
         try driver.capture("\(name)-general-press-chip")
         driver.mouseUp(at: NSPoint(x: 4, y: 4))
+        driver.scrollPane(toEnd: false)
         driver.move(to: try driver.point(of: SettingsPane.engine.title))
         driver.spin(0.2)
         try driver.capture("\(name)-general-hover-sidebar")
@@ -161,11 +163,11 @@ struct SettingsInteractionSnapshotTests {
         #expect(fixture.settings.defaultTarget == .fixed(id: "claude"), "a click on a row chooses it")
         try driver.capture("\(name)-general-select-row-clicked")
         // The menu is modal for accessibility: find the outside point while it is closed.
-        let theme = try driver.point(of: text("settings.general.theme.title"), role: "AXStaticText")
+        let outside = try driver.point(of: text("settings.general.prompts.section"))
         try driver.click("Claude")
         driver.spin(0.4)
         let historyBefore = fixture.settings.historyEnabled
-        driver.click(theme)
+        driver.click(outside)
         driver.spin(0.4)
         let stillOpen = driver.element("GPT") != nil
         log.append("after clicking outside: menu open = \(stillOpen), history \(historyBefore) → \(fixture.settings.historyEnabled)")
@@ -339,7 +341,8 @@ struct SettingsInteractionSnapshotTests {
             driver.spin(0.6)
         }
 
-        // Theme chips: Light, Dark, System.
+        // The extra destinations put the theme below the first viewport.
+        driver.scrollPane(toEnd: true)
         let theme = try driver.topLeftRect(of: text("settings.general.theme.title"), role: "AXStaticText")
         let chipRegion = CGRect(x: 420, y: theme.minY - 14, width: driver.window.frame.width - 428, height: theme.height + 28)
         try await driver.record("motion-chips", region: chipRegion) {
@@ -351,6 +354,7 @@ struct SettingsInteractionSnapshotTests {
         }
 
         // The select's menu: open, Esc, open, click outside.
+        driver.scrollPane(toEnd: false)
         let select = try driver.topLeftRect(of: "Last used")
         let menuRegion = CGRect(x: 380, y: select.minY - 16, width: driver.window.frame.width - 388, height: 250)
         try await driver.record("motion-select", region: menuRegion) {
@@ -448,6 +452,7 @@ struct SettingsInteractionSnapshotTests {
             try reduced.click(text("settings.general.login.title"), role: "AXCheckBox")
             reduced.spin(0.5)
         }
+        reduced.scrollPane(toEnd: true)
         let reducedTheme = try reduced.topLeftRect(of: text("settings.general.theme.title"), role: "AXStaticText")
         let reducedRegion = CGRect(x: 420, y: reducedTheme.minY - 14, width: reduced.window.frame.width - 428, height: reducedTheme.height + 28)
         try await reduced.record("motion-reduced-chips", region: reducedRegion) {

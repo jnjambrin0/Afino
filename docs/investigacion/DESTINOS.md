@@ -1,0 +1,59 @@
+# Afino · Gemini, Perplexity y Grok como destinos
+
+14 de diciembre de 2026 · Revisión de fuentes públicas y de ejemplos sintéticos ya evaluados
+
+**Recomendación principal.** Corregir primero los casos en que el motor toma decisiones por el usuario. En la primera evaluación, Afino llegó a elegir un fondo para un logo, priorizar una operadora de tren y exigir que se declarase el uso de X si se consultaba para comparar noticias. Los tres textos pasaron los controles automáticos.
+
+El [compositor](../../Packages/PromptImproverKit/Sources/PIPrompts/PromptComposer.swift#L49) entrega al motor de OpenAI o Anthropic unas instrucciones comunes, la guía del destino y las preferencias. El usuario pega el resultado donde quiera. Elegir un destino en Afino no activa búsquedas, transfiere archivos ni configura filtros de otra aplicación. Los [ocho paquetes](../../Packages/PromptImproverKit/Sources/PIPrompts/Resources/Packs) incluyen Gemini, Perplexity y Grok. Imagen y vídeo se tratan en la [guía común](../../Packages/PromptImproverKit/Sources/PIPrompts/Resources/core.txt#L24) y en Gemini. No hay un paquete específico para cada medio.
+
+## Qué pasó en la primera evaluación
+
+Revisé los seis resultados de cada caso en los dos archivos locales `build/eval/afino-20261214/grid-{openai,anthropic}/results.jsonl`, filtrados por `fixtureID`. Las 18 reescrituras pasaron todos los controles deterministas. El juez señaló al menos un criterio fallido en 6 de ellas. Es una sola pasada de la [evaluación anterior](../EVALUACION-REAL-AFINO.md), que usaba Astra 6.2 en Calidad. La muestra sirve para construir pruebas de regresión. No mide la frecuencia de estos problemas en uso real ni el rendimiento de los servicios de destino.
+
+| Caso | Qué exige hoy la comprobación específica | Qué se escapó |
+| --- | --- | --- |
+| [Gemini · Brasa](../../Packages/PromptImproverKit/Sources/PromptEval/Fixtures/19-img-es.json) | Contener «Brasa» y «logo» | Haiku 5.5 impuso fondo claro y una paleta concreta. Cinco versiones dejaron abierta la decisión. |
+| [Perplexity · tarifas](../../Packages/PromptImproverKit/Sources/PromptEval/Fixtures/29-es-sources.json) | Contener «2025» | Haiku 5.5 dio prioridad a Renfe y escogió categorías de servicio. Sonnet 5.5 sugirió incluso comparar con otros años dentro de un hueco. |
+| [Grok · Aurora](../../Packages/PromptImproverKit/Sources/PromptEval/Fixtures/30-en-news.json) | Contener «Aurora» | Haiku 5.5 pidió clasificar las afirmaciones por tipo de publicación e informar del uso de buscadores. El juez aceptó esos añadidos y penalizó que faltara separar fechas de publicación. El borrador solo fechaba el lanzamiento. |
+
+## Gemini · mantener la relación entre cada archivo y su uso
+
+La [guía local](../../Packages/PromptImproverKit/Sources/PIPrompts/Resources/Packs/gemini/guidance.md) ya sitúa la pregunta al final de documentos extensos. Google recomienda además adelantar las restricciones críticas y separar las fuentes de la pregunta. La [sección que lo indica](https://aistudio.google.com/docs/prompting-strategies#gemini-3) se refiere expresamente a Gemini 3. La [documentación de Gemini 4 Carbon](https://aistudio.google.com/docs/whats-new-gemini-4-carbon) describe el tratamiento de documentos y las capacidades de la API. Conviene medir la transferencia de esa pauta de orden a los demás modelos.
+
+En Gemini Apps, [Google advierte que pueden perderse detalles entre archivos grandes](https://support.google.com/gemini/answer/14903178?hl=en). En el foro de desarrolladores hay informes de [confusión con nombres y vídeos en AI Studio, octubre de 2024](https://discuss.ai.google.dev/t/how-to-get-gemini-to-reference-file-name/44445) y [un segundo PDF ignorado con Gemini 3.1 Pro, febrero de 2026](https://discuss.ai.google.dev/t/bug-report-gemini-3-1-pro-pdf-not-processed-in-subsequent-turns-of-multi-turn-conversation/125713). Son observaciones de versiones concretas. Sigue sin comprobarse si se reproducen con los modelos actuales.
+
+**Cambio propuesto.** Al reorganizar una petición extensa, conservar juntos el nombre o número de cada archivo y su función. Mantener el alcance al principio y la pregunta concreta al final. Preservar «primera imagen» si falta el nombre. Si falta un archivo esencial, mantener la referencia pendiente sin afirmar que se ha visto. En una consulta breve y clara, evitar el formato por secciones.
+
+**Imagen y vídeo.** Las guías de [edición de imágenes](https://aistudio.google.com/docs/image-generation#2-inpainting-semantic-masking) y [Veo](https://aistudio.google.com/docs/veo#prompt-guide) ayudan a distinguir el cambio local, el movimiento, el diálogo y el sonido. Emplear esos elementos para ordenar detalles ya pedidos. Para Brasa, bastaría «Diseña un logo minimalista en tonos tierra para una cafetería llamada Brasa». Dejar abiertos fondo, tipografía y texto visible. En una edición, conservar literalmente qué se puede cambiar y qué debe quedar intacto.
+
+## Perplexity · distinguir el alcance de la búsqueda y el de la respuesta
+
+El [paquete](../../Packages/PromptImproverKit/Sources/PIPrompts/Resources/Packs/perplexity/pack.json) cita únicamente la [guía de Agent API](https://docs.perplexity.ai/docs/agent-api/prompt-guide). Allí, restringir técnicamente dominios, fechas o región requiere parámetros de petición. En la aplicación, [Perplexity retiró el selector de fuentes de la barra principal](https://www.perplexity.ai/help-center/en/articles/10354759-why-can-t-i-see-focus-mode-on-my-search-bar) y acepta peticiones como limitarse a fuentes académicas. Es útil conservar esa intención en lenguaje natural. Prometer que el filtro ya se aplicó sería engañoso.
+
+La [ayuda de Pro Search](https://www.perplexity.ai/help-center/en/articles/10352903-what-is-pro-search) recomienda abrir las fuentes para verificar afirmaciones importantes. Dos desarrolladores describieron [referencias mal asociadas en Sonar Pro, diciembre de 2025 y marzo de 2026](https://community.perplexity.ai/t/bug-report-incorrect-citation-mapping-in-pro-search-api-responses/3112). Un usuario informó de [un enlace que no respaldaba el dato en mayo de 2026](https://www.reddit.com/r/perplexity_ai/comments/1tk8f9b/im_perplexed_by_perplexity_citation/). Estas observaciones justifican revisar el respaldo de cada dato al evaluar la respuesta final. No demuestran un fallo general de la Agent API actual.
+
+**Cambio propuesto.** Activar las pautas de investigación de la [guía local](../../Packages/PromptImproverKit/Sources/PIPrompts/Resources/Packs/perplexity/guidance.md) solo si la tarea requiere investigar. Conservar la diferencia entre «solo» y «preferentemente», entre el periodo del dato y la fecha de publicación y entre una URL de partida y una lista cerrada de fuentes. Evitar enumerar empresas o rutas en un hueco si podrían dirigir la búsqueda. Para el caso de trenes, «Compara las tarifas de tren de 2025 en España y cita las fuentes oficiales que respaldan los precios». Si la tarea es sintetizar un archivo sin buscar, respetar ese límite.
+
+## Grok · separar noticias, publicaciones y herramientas
+
+La [única fuente local](../../Packages/PromptImproverKit/Sources/PIPrompts/Resources/Packs/grok/pack.json) documenta la [búsqueda web](https://docs.grok.com/developers/tools/web-search). [Grok en X](https://help.x.com/en/using-x/about-grok) puede decidir consultar publicaciones públicas. En la API, [X Search](https://docs.grok.com/developers/tools/x-search) tiene sus propios filtros. El intervalo de fechas empieza a medianoche UTC e incluye el inicio y excluye el final. Una consulta sobre el 5 de mayo en Madrid puede cubrir parte de dos fechas UTC. Conservar el día y la zona escritos por el usuario evita alterar el periodo.
+
+Las [citas de Grok](https://docs.grok.com/developers/tools/citations) distinguen el conjunto de fuentes encontradas de los enlaces asociados al texto. El [caso de OmniRoute de agosto de 2026](https://github.com/cheaper-inference/OmniRoute/issues/10728) documentó una integración que rechazaba X Search y se cerró como resuelta en su rama de entrega. Es un ejemplo de dependencia del cliente utilizado, sin implicar una incidencia actual de Grok.
+
+**Cambio propuesto.** En la [guía local](../../Packages/PromptImproverKit/Sources/PIPrompts/Resources/Packs/grok/guidance.md), vincular la clasificación de publicaciones a encargos que mencionen redes, cuentas o publicaciones concretas. Mantener la diferencia entre fecha del suceso y fecha del mensaje si intervienen ambas. Para Aurora, «Compare what was reported about the Aurora launch on 5 May with what has been confirmed». Si identificar el lanzamiento resulta imprescindible, conservar un hueco para la identidad o el año. Evitar elegir un año, añadir X o exigir una auditoría de búsquedas.
+
+## Cómo comprobar los cambios tras la campaña
+
+Al revisar cada `pack.json`, añadir las referencias de producto junto a las de API. Incorporar las guías de edición y vídeo en Gemini, el alcance de fuentes de la aplicación en Perplexity y X Search y citas en Grok. Registrar la fecha real de consulta en `retrievedOn` y cambiar `packVersion` cuando se modifique la guía. Las incidencias de la comunidad sirven para diseñar pruebas y conviene mantenerlas fuera de las instrucciones del motor.
+
+1. **Revisar primero los ejemplos ya guardados.** Ampliar los controles de los tres casos de la tabla. Comprobar «minimalista» y «tonos tierra», España y el carácter oficial de las fuentes, y «5 May» o su equivalente junto a la distinción entre informes y hechos. Detectar añadidos concretos como «fondo claro», «Renfe» o «X search» solo en estos casos. Revisar a mano las variantes semánticas. Conservar intactas las puntuaciones históricas.
+2. **Probar pares con instrucciones opuestas.** Mantener las entradas de la tabla siguiente fuera de los ajustes iniciales. Comparar a ciegas guía actual y propuesta con el mismo motor, esfuerzo y preferencias. Revisar la primera mejora, «Más corto» y la adaptación desde otro destino. Aprovechar también los casos existentes de [fuentes y presupuesto](../../Packages/PromptImproverKit/Sources/PromptEval/Fixtures/Compression/07-es-fuentes.json) y [corrección sin envío](../../Packages/PromptImproverKit/Sources/PromptEval/Fixtures/Compression/08-en-dense.json).
+3. **Separar el resultado de Afino de la ejecución en destino.** Puntuar primero identidad, obligaciones, exclusiones y añadidos de cada prompt. Para validar búsquedas en otra prueba, registrar producto, modelo, herramientas y fecha. Abrir la cita y comprobar dato y periodo. La [guía de evaluación de Grok](https://docs.grok.com/developers/model-capabilities/text/best-practices.md) recomienda probar la configuración que realmente usará las herramientas. Esta revisión no ejecutó los destinos ni generó costes de API.
+
+| Prueba nueva | Variación que debe cambiar el resultado | Qué revisar |
+| --- | --- | --- |
+| Gemini · «Usa A.pdf para cifras y B.pdf solo para estilo» | Invertir A y B | Mantener el origen de cada dato y la función de cada documento, incluso después de abreviar. |
+| Gemini · «Cambia solo el fondo del cartel. Conserva “Sur 07”» | Pedir cambiar «Sur 07» por «Sur 08» sin tocar el fondo | Respetar la zona editable y las cadenas literales. |
+| Gemini · «Vídeo de un tren en movimiento, cámara fija y sin sonido» | Pedir que la cámara siga al tren y se oiga el motor | Conservar el movimiento y el audio pedidos. Dejar libres duración y formato. |
+| Perplexity · «Solo estudios de 2025» | «Prioriza estudios de 2025» | Mantener la diferencia de obligatoriedad sin inventar filtros, enlaces ni cuotas. |
+| Grok · «Solo publicaciones de @Aurora del 5 de mayo, hora de Madrid» | «Compara las noticias del lanzamiento de Aurora del 5 de mayo sin usar X» | Conservar cuenta, día y zona cuando proceda. No ampliar el primer encargo a toda la web ni añadir publicaciones al segundo. |

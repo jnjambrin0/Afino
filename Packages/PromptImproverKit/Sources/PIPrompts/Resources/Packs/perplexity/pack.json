@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "perplexity",
+  "displayName": "Perplexity",
+  "vendorFamily": "perplexity",
+  "promptLabel": "Perplexity",
+  "coversModels": "Perplexity workflows",
+  "monogram": "Pe",
+  "sortOrder": 7,
+  "sources": [
+    {
+      "title": "Perplexity",
+      "url": "https://docs.perplexity.ai/docs/agent-api/prompt-guide",
+      "retrievedOn": "2026-12-14"
+    }
+  ],
+  "packVersion": "2026.12.2",
+  "reviewedOn": "2026-12-14"
+}

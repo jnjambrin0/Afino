@@ -1,5 +1,6 @@
 import Foundation
 import NaturalLanguage
+import PIPrompts
 
 /// Pure text measurements used by the checks.
 enum TextAnalysis {
@@ -7,9 +8,7 @@ enum TextAnalysis {
 
     /// Whitespace-separated tokens that contain at least one letter or digit.
     static func words(_ text: String) -> [Substring] {
-        text.split(whereSeparator: \.isWhitespace).filter { token in
-            token.contains { $0.isLetter || $0.isNumber }
-        }
+        PromptRevision.words(text)
     }
 
     static func wordCount(_ text: String) -> Int {

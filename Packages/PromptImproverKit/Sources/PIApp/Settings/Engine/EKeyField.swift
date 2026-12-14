@@ -38,6 +38,7 @@ struct EKeyField: View {
 
     private var header: some View {
         HStack(spacing: EmberDesign.Spacing.s) {
+            EBrandIcon(provider.brandMark, size: 16)
             Text(verbatim: provider.displayName)
                 .font(SettingsLayout.providerNameFont)
             // The badge crossfades between states in place (its width changes only the space

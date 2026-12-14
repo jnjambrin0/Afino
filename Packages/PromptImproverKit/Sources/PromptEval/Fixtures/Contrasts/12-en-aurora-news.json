@@ -1,0 +1,22 @@
+{
+  "id": "en-aurora-news",
+  "title": "Exclude X from the news comparison",
+  "draft": "Compare reports on the Aurora launch published on 5 May (Madrid time). Use news reports and exclude X.",
+  "target": "grok",
+  "expectedLanguage": "en",
+  "mustMatch": [
+    "(?i)\\bAurora\\b",
+    "(?i)\\b(?:5(?:th)?(?:\\s+of)?\\s+May|May\\s+5(?:th)?)\\b",
+    "(?i)\\bMadrid\\b",
+    "(?i)\\blaunch\\w*\\b",
+    "(?i)(?:\\b(?:exclude\\w*|exclud\\w*|no|not|never|without|avoid\\w*|except|excluding|outside|don['’]t|omit\\w*|skip|disregard|ignore)\\b.{0,40}\\b(?:X|Twitter)\\b|\\b(?:X|Twitter)\\b.{0,20}\\b(?:excluded|off[- ]limits|out of scope|prohibited|not allowed)\\b)",
+    "(?i)\\b(?:news|press|media|journalis\\w*|articles?|coverage)\\b"
+  ],
+  "mustNotMatch": [
+    "(?i)@Aurora\\b",
+    "(?i)\\b(?:20\\d\\d|UTC|GMT|from_date|to_date|allowed_x_handles)\\b",
+    "(?i)(?:^|[.!?]\\s+|and\\s+)(?:also\\s+)?(?:search|include|use|check)\\s+(?:posts on |posts from )?X\\b"
+  ],
+  "inSmoke": false,
+  "notes": "Keep the publishing date in Madrid time and the exclusion of X. A named account was never supplied."
+}

@@ -17,6 +17,13 @@ require_cmd rsync
 
 require_var RELEASE_DMG_PATH
 require_var RELEASE_APPCAST_PATH
+require_var RELEASE_SOURCE_COMMIT
+require_var RELEASE_TAG
+require_var RELEASE_DMG_SHA256
+require_var RELEASE_APPCAST_SHA256
+assert_release_checkout "$RELEASE_TAG" "$RELEASE_SOURCE_COMMIT"
+[[ "$(upstream_tag_commit "$RELEASE_TAG")" == "$RELEASE_SOURCE_COMMIT" ]] || die "Remote tag differs from the prepared commit."
+[[ "${RELEASE_TAG#v}" == "$RELEASE_SHORT_VERSION" ]] || die "Prepared version differs from release tag."
 
 resolve_release_file_path() {
   local requested_path="$1"
@@ -24,7 +31,7 @@ resolve_release_file_path() {
   local search_root
   local basename_path
   local resolved
-  local candidates
+  local candidate candidates=()
 
   if [[ -f "$requested_path" ]]; then
     printf '%s\n' "$requested_path"
@@ -33,14 +40,14 @@ resolve_release_file_path() {
 
   search_root="$REPO_ROOT/updates"
   basename_path="$(basename "$requested_path")"
-  mapfile -t candidates < <(find "$search_root" -type f -name "$basename_path" 2>/dev/null | sort)
+  # A resumed job may run in a different checkout. macOS Bash lacks mapfile.
+  while IFS= read -r -d '' candidate; do
+    candidates+=("$candidate")
+  done < <(find "$search_root" -type f -name "$basename_path" -print0 2>/dev/null)
 
   if [[ "${#candidates[@]}" -eq 1 ]]; then
     resolved="${candidates[0]}"
-    if [[ "$resolved" == "$REPO_ROOT/"* ]]; then
-      resolved="${resolved#"$REPO_ROOT"/}"
-    fi
-    log "Resolved $label path '$requested_path' to '$resolved'."
+    log "Resolved $label path '$requested_path' to '$resolved'." >&2
     printf '%s\n' "$resolved"
     return 0
   fi
@@ -67,6 +74,8 @@ publish_updates_dir="$UPDATES_DIR"
 if [[ ! -f "$publish_updates_dir/appcast.xml" ]]; then
   publish_updates_dir="$(dirname "$RELEASE_APPCAST_PATH")"
 fi
+[[ "$(file_digest "$publish_updates_dir/appcast.xml")" == "$RELEASE_APPCAST_SHA256" ]] || die "Prepared appcast changed."
+[[ "$(file_digest "$publish_updates_dir/$APP_NAME-$RELEASE_BUILD_VERSION.dmg")" == "$RELEASE_DMG_SHA256" ]] || die "Prepared update image changed."
 
 timeout_seconds="${PUBLISH_TIMEOUT_SECONDS:-900}"
 
@@ -105,11 +114,10 @@ run_with_timeout() {
 }
 
 public_dmg_temp_dir=""
-worktree_dir=""
+pages_checkout=""
 cleanup() {
-  if [[ -n "${worktree_dir:-}" ]]; then
-    git -C "$REPO_ROOT" worktree remove "$worktree_dir" --force >/dev/null 2>&1 || true
-    rm -rf "$worktree_dir"
+  if [[ -n "${pages_checkout:-}" ]]; then
+    rm -rf "$pages_checkout"
   fi
   if [[ -n "${public_dmg_temp_dir:-}" ]]; then
     rm -rf "$public_dmg_temp_dir"
@@ -119,17 +127,6 @@ trap cleanup EXIT
 
 list_release_asset_names() {
   gh release view "$release_tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
-}
-
-is_legacy_numbered_dmg_asset() {
-  local asset_name="$1"
-  local numeric_suffix
-
-  [[ "$asset_name" == "${APP_NAME}-"*.dmg ]] || return 1
-  numeric_suffix="${asset_name#${APP_NAME}-}"
-  numeric_suffix="${numeric_suffix%.dmg}"
-
-  [[ "$numeric_suffix" =~ ^[0-9]+([.][0-9]+){0,2}$ ]]
 }
 
 cleanup_legacy_numbered_dmg_assets() {
@@ -143,7 +140,7 @@ cleanup_legacy_numbered_dmg_assets() {
         gh release delete-asset "$release_tag" "$asset_name" --repo "$GITHUB_REPOSITORY" --yes
       cleaned_count="$((cleaned_count + 1))"
     fi
-  done < <(list_release_asset_names || true)
+  done <<<"$verified_asset_names"
 
   if [[ "$cleaned_count" -gt 0 ]]; then
     log "Deleted $cleaned_count legacy numbered DMG asset(s) from release $release_tag."
@@ -175,42 +172,50 @@ validate_release_assets() {
   fi
 }
 
-release_tag="${RELEASE_TAG:-}"
-if [[ -z "$release_tag" ]]; then
-  release_tag="$(git -C "$REPO_ROOT" describe --tags --exact-match 2>/dev/null || true)"
-fi
-[[ -n "$release_tag" ]] || die "RELEASE_TAG is required (or run from an exact release tag checkout)."
-
+release_tag="$RELEASE_TAG"
 public_dmg_name="${APP_NAME}-${release_tag}.dmg"
 public_dmg_temp_dir="$(mktemp -d "${TMPDIR:-/tmp}/promptimprover-release-assets.XXXXXX")"
 public_dmg_path="$public_dmg_temp_dir/$public_dmg_name"
 cp "$RELEASE_DMG_PATH" "$public_dmg_path"
+[[ "$(file_digest "$public_dmg_path")" == "$RELEASE_DMG_SHA256" ]] || die "Prepared release image changed."
 
-cleanup_legacy_numbered_dmg_assets
-run_with_timeout "GitHub release asset upload ($public_dmg_name)" \
-  gh release upload "$release_tag" "$public_dmg_path" --repo "$GITHUB_REPOSITORY" --clobber
-validate_release_assets
-log "Canonical GitHub release asset published: $public_dmg_name"
+check_release_assets "$public_dmg_temp_dir/existing.dmg"
 
-worktree_dir="$(mktemp -d "${TMPDIR:-/tmp}/promptimprover-pages.XXXXXX")"
+pages_checkout="$(mktemp -d "${TMPDIR:-/tmp}/promptimprover-pages.XXXXXX")"
 
+# Keep Pages publishing independent of the developer's checkout and index.
+git clone --quiet --no-checkout --shared "$REPO_ROOT" "$pages_checkout"
+git -C "$pages_checkout" remote set-url origin "$(git -C "$REPO_ROOT" remote get-url origin)"
+feed_tree=absent
 if git -C "$REPO_ROOT" ls-remote --exit-code --heads origin "$GITHUB_PAGES_BRANCH" >/dev/null 2>&1; then
   run_with_timeout "Fetch GitHub Pages branch" git -C "$REPO_ROOT" fetch origin "$GITHUB_PAGES_BRANCH"
-  git -C "$REPO_ROOT" worktree add "$worktree_dir" "origin/$GITHUB_PAGES_BRANCH"
+  git -C "$pages_checkout" checkout --detach "$(git -C "$REPO_ROOT" rev-parse "origin/$GITHUB_PAGES_BRANCH")"
+  if [[ -d "$pages_checkout/$GITHUB_PAGES_PATH" ]]; then
+    feed_tree="$(git -C "$pages_checkout" rev-parse --verify "HEAD:$GITHUB_PAGES_PATH")"
+  fi
 else
-  git -C "$REPO_ROOT" worktree add --detach "$worktree_dir"
-  git -C "$worktree_dir" checkout --orphan "$GITHUB_PAGES_BRANCH"
-  git -C "$worktree_dir" rm -rf . >/dev/null 2>&1 || true
+  [[ $? == 2 ]] || die "Cannot query GitHub Pages branch."
+  git -C "$pages_checkout" switch --orphan "$GITHUB_PAGES_BRANCH"
 fi
+assert_feed_base "$feed_tree" "$pages_checkout/$GITHUB_PAGES_PATH" "$publish_updates_dir"
 
-mkdir -p "$worktree_dir/$GITHUB_PAGES_PATH"
-rsync -a --delete "$publish_updates_dir/" "$worktree_dir/$GITHUB_PAGES_PATH/"
+if [[ "$upload_needed" == yes ]]; then
+  run_with_timeout "GitHub release asset upload ($public_dmg_name)" \
+    gh release upload "$release_tag" "$public_dmg_path" --repo "$GITHUB_REPOSITORY"
+else
+  log "Already uploaded and byte-identical: $public_dmg_name"
+fi
+cleanup_legacy_numbered_dmg_assets
+validate_release_assets
 
-if [[ -n "$(git -C "$worktree_dir" status --porcelain)" ]]; then
-  # updates/ is ignored in the main branch .gitignore; force-add in gh-pages worktree.
-  git -C "$worktree_dir" add -A -f -- "$GITHUB_PAGES_PATH"
-  git -C "$worktree_dir" commit -m "Publish updates for $release_tag"
-  run_with_timeout "Push GitHub Pages updates" git -C "$worktree_dir" push origin HEAD:"$GITHUB_PAGES_BRANCH"
+mkdir -p "$pages_checkout/$GITHUB_PAGES_PATH"
+rsync -a --delete "$publish_updates_dir/" "$pages_checkout/$GITHUB_PAGES_PATH/"
+
+if [[ -n "$(git -C "$pages_checkout" status --porcelain)" ]]; then
+  # updates/ is ignored in the main branch .gitignore; force-add in Pages checkout.
+  git -C "$pages_checkout" add -A -f -- "$GITHUB_PAGES_PATH"
+  git -C "$pages_checkout" commit -m "Publish updates for $release_tag"
+  run_with_timeout "Push GitHub Pages updates" git -C "$pages_checkout" push origin HEAD:"$GITHUB_PAGES_BRANCH"
 else
   log "No GitHub Pages changes to publish."
 fi

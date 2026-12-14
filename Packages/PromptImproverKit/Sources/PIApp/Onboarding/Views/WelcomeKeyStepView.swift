@@ -16,6 +16,7 @@ struct WelcomeKeyStepView: View {
                     OnboardingStrings.text("welcome.key.provider"),
                     options: model.providers,
                     selection: Binding(get: { model.provider }, set: { model.select($0) }),
+                    brand: { $0.brandMark },
                     title: Self.title(of:)
                 )
                 .fixedSize()
@@ -56,7 +57,7 @@ struct WelcomeKeyStepView: View {
     /// so the notes do not move while a key is being checked.
     @ViewBuilder
     private var statusNote: some View {
-        if case .ready = model.status, let line = model.statusLine {
+        if case .ready = model.status, model.entry.phase == .valid, let line = model.statusLine {
             WelcomeNote(symbol: "checkmark.circle.fill", text: line, tint: AnyShapeStyle(EmberDesign.Status.positive))
         } else if let line = model.statusLine {
             WelcomeNote(symbol: "clock", text: line)

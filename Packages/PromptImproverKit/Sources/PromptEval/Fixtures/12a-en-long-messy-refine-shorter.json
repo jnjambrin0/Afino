@@ -9,12 +9,14 @@
     "Catalan",
     "90 seconds",
     "Ilse",
-    "Mailchimp",
-    "June 3"
+    "Mailchimp"
   ],
   "length": {
     "shorterThanPreviousBy": 0.25
   },
   "inSmoke": false,
-  "notes": "The revision is at least 25 % shorter than the first output and keeps the six facts; a Spanish instruction does not switch the prompt to Spanish."
+  "notes": "The revision is at least 25 % shorter than the first output and keeps the six facts; a Spanish instruction does not switch the prompt to Spanish.",
+  "mustMatch": [
+    "(?i)\\b(?:june\\s+3(?:rd)?|3(?:rd)?\\s+(?:of\\s+)?june)\\b"
+  ]
 }

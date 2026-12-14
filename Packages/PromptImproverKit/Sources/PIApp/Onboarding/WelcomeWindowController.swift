@@ -55,7 +55,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
                 isAvailable: { hotKeys.isAvailable($0) }
             )
         )
-        let packs = services.session.library.packs
+        let packs = services.session.visibleLibrary.packs
         self.init(
             settings: services.settings,
             activator: services.activator,
@@ -63,7 +63,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
             shortcutStep: shortcutStep,
             illustrationTarget: packs.first.map {
                 WelcomeIllustrationTarget(name: PanelMenus.displayName(of: $0), monogram: HistoryRowFormatter.monogram(for: $0))
-            } ?? WelcomeIllustrationTarget(name: "Claude", monogram: .letters("Cl")),
+            } ?? WelcomeIllustrationTarget(name: "Claude", monogram: .brand(.claude)),
             targetCount: packs.count,
             openPanel: openPanel
         )

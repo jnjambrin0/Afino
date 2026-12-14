@@ -1,6 +1,7 @@
 import Foundation
 import os
 import PIFoundation
+import Synchronization
 
 /// The last improvements, kept in one JSON file that only this user can read.
 ///
@@ -42,6 +43,15 @@ public actor HistoryStore {
     private let jsonStore: AtomicJSONStore
     private let now: @Sendable () -> Date
     private var entries: [HistoryEntry] = []
+    // The main actor must sample or revoke consent synchronously. A queued
+    // write checks it again on this actor, in the same turn as persistence.
+    private nonisolated let writeEpoch = Mutex(0)
+    nonisolated var writeGeneration: Int { writeEpoch.withLock { $0 } }
+
+    nonisolated func invalidatePendingWrites() {
+        writeEpoch.withLock { $0 &+= 1 }
+    }
+
     /// What came of reading the file; `notLoaded` until something uses the store.
     public private(set) var loadState: LoadState = .notLoaded
 
@@ -108,6 +118,17 @@ public actor HistoryStore {
         try persist()
     }
 
+    /// Only a new draft may insert. An edit must extend the version chain
+    /// that still exists, even if the deleted result remains on screen.
+    func record(_ entry: HistoryEntry, ifCurrentGeneration generation: Int) throws {
+        guard generation == writeGeneration, isUsable else { return }
+        if entry.versions.count > 1 {
+            guard let existing = entries.first(where: { $0.id == entry.id }),
+                  existing.versions.count == entry.versions.count - 1 else { return }
+        }
+        try record(entry)
+    }
+
     /// Removes one entry and returns it, so the caller can offer to undo.
     @discardableResult
     public func remove(id: HistoryEntry.ID) throws -> HistoryEntry? {
@@ -130,6 +151,7 @@ public actor HistoryStore {
 
     /// Deletes every entry and the file itself.
     public func clear() throws {
+        invalidatePendingWrites()
         guard isUsable else { return }
         entries.removeAll()
         if FileManager.default.fileExists(atPath: fileURL.path(percentEncoded: false)) {

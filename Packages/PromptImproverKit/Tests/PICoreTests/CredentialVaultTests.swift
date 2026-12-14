@@ -8,6 +8,17 @@ import Testing
 struct CredentialVaultTests {
     private let defaults = EphemeralDefaults()
 
+    @Test func removingKeyDiscardsAccountModels() async {
+        let provider = ScriptedProvider()
+        provider.modelsResult = .success([RemoteModel(id: "private-model")])
+        let (vault, _) = makeVault(provider: provider)
+        let catalog = ModelCatalogStore()
+        vault.onModelsFetched = { catalog.update($0, remote: $1) }
+        _ = await vault.save("sk-ant-example", for: .anthropic)
+        vault.remove(.anthropic)
+        #expect(!catalog.entries(for: .anthropic).contains { $0.model == "private-model" })
+    }
+
     private func makeVault(stored: [String: String] = [:], provider: ScriptedProvider = ScriptedProvider()) -> (CredentialVault, InMemorySecretStore) {
         let store = InMemorySecretStore(stored)
         let vault = CredentialVault(store: store, config: ConfigStore(defaults: defaults.defaults), providers: [.anthropic: provider])
